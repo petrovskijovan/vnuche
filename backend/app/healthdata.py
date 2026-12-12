@@ -1,7 +1,7 @@
 """Health data tools that understand everyday words (app/medterms.py).
 
-lab_results  newest results only. "шеќер" -> the newest Глукоза / GLU value, plus sentences of the
-             doctor's notes and findings that mention it. Vital-sign words (притисок, пулс, кислород) go to `vitals`.
+lab_results  "шеќер" -> the Глукоза / GLU values, plus sentences of the doctor's notes and findings
+             that mention it. Vital-sign words (притисок, пулс, кислород) go to `vitals`.
 vitals       latest blood pressure, pulse and oxygen from the watch and cuff, with 7-day averages.
 
 Only published records are read (the repo guarantees it); nothing here interprets a value.
@@ -21,35 +21,28 @@ _MONTHS = ["јануари", "февруари", "март", "април", "ма
 
 
 def lab_results(repo, senior_id: str, test: str | None) -> dict:
-    """Only the newest results: the newest panel, or for one test the newest panel that has it."""
     term = medterms.lookup(test)
-    if term is not None and term.vitals:
+    if term is None:
+        # No test named, or a general or unknown one ("крвна слика", "анализите"): never answer from an
+        # empty list, which would let "сè е во ред" hide an abnormal value. Name filter, else everything.
+        res = repo.lab_results(senior_id, test) if test else None
+        if res and any(p.get("values") or "values" not in p for p in res.get("panels", [])):
+            return res
+        return repo.lab_results(senior_id, None)
+    if term.vitals:
         return vitals(repo, senior_id) | {"asked": test}
 
-    all_panels = sorted(repo.lab_results(senior_id, None).get("panels", []),
-                        key=lambda p: str(p.get("sampled_at") or ""), reverse=True)
-    if term is None:
-        # No test named, or a general or unknown one ("крвна слика", "анализите"): try the name, else the
-        # whole newest panel. Never an empty list, which would let "сè е во ред" hide an abnormal value.
-        if test:
-            key = test.lower()[:5]
-            for p in all_panels:
-                values = [v for v in p.get("values") or [] if key in (v.get("test_name") or "").lower()]
-                if values:
-                    return {"panels": [{**p, "values": values}]}
-        return {"panels": all_panels[:1]}
-
+    all_panels = repo.lab_results(senior_id, None).get("panels", [])
     panels = []
-    for p in all_panels:  # newest first; stop at the first panel that answers the question
-        if "values" not in p:  # in-person-only results: the senior hears the doctor wants to talk
-            panels = [p]
-            break
+    for p in all_panels:
+        if "values" not in p:  # in-person-only results: kept so the senior hears the doctor wants to talk
+            panels.append(p)
+            continue
         values = [v for v in p["values"] if medterms.matches_test(term, v.get("test_name") or "")]
         if values:
-            panels = [{**p, "values": values}]
-            break
+            panels.append({**p, "values": values})
 
-    texts = [p.get("note") or "" for p in all_panels[:1]]
+    texts = [p.get("note") or "" for p in all_panels]
     texts += [f"{f.get('summary') or ''} {f.get('note') or ''}" for f in repo.findings(senior_id, None).get("findings", [])]
     texts += [n.get("text") or "" for n in repo.doctor_notes(senior_id).get("notes", [])]
     mentions = list(dict.fromkeys(medterms.sentences_about(term, texts)))
@@ -57,7 +50,7 @@ def lab_results(repo, senior_id: str, test: str | None) -> dict:
     out: dict = {"asked": test, "what_it_is": term.plain, "panels": panels}
     if mentions:
         out["doctor_mentions"] = mentions
-    if not panels and not mentions:
+    if not any("values" in p for p in panels) and not mentions:
         out["found"] = False
     return out
 
