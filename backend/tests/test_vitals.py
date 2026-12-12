@@ -170,3 +170,17 @@ def test_dose_taken_reaches_caregiver(client):
     assert d[0]["source"] == "voice" and d[0]["late_minutes"] is None
     assert c.get(f"{url}?after_id={d[0]['id']}").json() == []
     assert c.get("/caregiver/api/seniors/someone-else/doses").status_code == 404
+
+
+def test_voice_dose_without_a_name_does_not_break_the_feed(client):
+    # "Го зедов лекот" by voice: the tool records medication=None. One such row used to 500 the list,
+    # so the caregiver page stopped showing every dose, also the phone's "Го зедов".
+    c, repo = client
+    repo.confirm_medication(DEMO_SENIOR_ID, None)
+    c.post("/device/doses", json={"medication": "Амлодипин", "scheduled": "2026-12-12T08:00"},
+           headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"})
+    r = c.get(f"/caregiver/api/seniors/{DEMO_SENIOR_ID}/doses")
+    assert r.status_code == 200
+    d = r.json()
+    assert [x["medication"] for x in d] == ["Амлодипин", None]
+    assert d[1]["text"].startswith("Вера Стојановска го зеде лекот во ")

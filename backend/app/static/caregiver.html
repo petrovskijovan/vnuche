@@ -510,7 +510,7 @@ function todaySlots() {
     slots.push({ time, name: m.name, cls, what });
   }
   for (const d of taken) if (!used.has(d.id))  // voice "го зедов" or a dose time the doctor has since changed
-    slots.push({ time: fmtTime.format(d.ts), name: d.medication, cls: "taken", what: `✓ ${fmtTime.format(d.ts)}`, extra: true });
+    slots.push({ time: fmtTime.format(d.ts), name: d.medication || "лек", cls: "taken", what: `✓ ${fmtTime.format(d.ts)}`, extra: true });
   slots.sort((a, b) => a.time.localeCompare(b.time));
   return { meds, taken, slots };
 }
@@ -609,7 +609,7 @@ function doseCard(d) {
   return `<article class="alert dose ${late ? "late" : ""} ${freshDoses.has(d.id) ? "fresh" : ""}" id="dose-${+d.id}">
     <div class="top"><span class="sev">${DOSE_ICON}Земен лек</span>
       <span class="when">${esc(fmtFull.format(d.ts))}</span></div>
-    <div class="title">${esc(d.medication)}${d.dose ? ` · ${esc(d.dose)}` : ""}</div>
+    <div class="title">${esc(d.medication || "Лек")}${d.dose ? ` · ${esc(d.dose)}` : ""}</div>
     <div class="text">${esc(d.text)}</div>
     <div class="meta"><span class="badge">${esc(DOSE_SOURCE[d.source] || d.source)}</span>
       ${late ? `<span class="badge">${lateTxt}</span>` : ""}</div>
@@ -620,7 +620,7 @@ function showDoseToast(d) {
   const t = $("toast");
   t.className = "toast dose";
   t.innerHTML = `<span style="color:var(--green-light)">${DOSE_ICON.replace(/18/g, "26")}</span>
-    <div><b>Земен лек: ${esc(d.medication)}</b><div class="tt">${esc(d.text)}</div></div>`;
+    <div><b>Земен лек${d.medication ? ": " + esc(d.medication) : ""}</b><div class="tt">${esc(d.text)}</div></div>`;
   t.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add("show")));
   t.onclick = () => { hideToast(); const el = $("dose-" + d.id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); };

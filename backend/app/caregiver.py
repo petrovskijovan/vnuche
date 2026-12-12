@@ -199,9 +199,11 @@ LATE_MINUTES = 30  # taken more than this after the dose time: the card says how
 
 
 def dose_text(d: dict, name: str) -> tuple[str, int | None]:
-    """("Вера Стојановска го зеде лекот Амлодипин (5 mg) во 08:04, закажан за 08:00.", minutes late or None)."""
-    med = d["medication"] + (f" ({d['dose']})" if d.get("dose") else "")
-    text = f"{name} го зеде лекот {med} во {local_hhmm(d['ts'])}"
+    """("Вера Стојановска го зеде лекот Амлодипин (5 mg) во 08:04, закажан за 08:00.", minutes late or None).
+    By voice the senior may not name the medicine ("го зедов лекот"): then medication is None."""
+    med = "".join(["лекот", f" {d['medication']}" if d.get("medication") else "",
+                   f" ({d['dose']})" if d.get("dose") else ""])
+    text = f"{name} го зеде {med} во {local_hhmm(d['ts'])}"
     late = None
     try:
         at = datetime.fromisoformat(d["scheduled"])
