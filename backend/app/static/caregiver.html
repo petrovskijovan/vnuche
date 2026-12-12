@@ -167,6 +167,11 @@
   .hsec { margin-top: 18px; }
   .hsec:first-of-type { margin-top: 0; }
   .hsec > h3 { margin: 0 0 8px; font-size: 17px; }
+  .cols3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .rescol { display: flex; flex-direction: column; min-width: 0; border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; }
+  .rescol > h3 { margin: 0 2px 10px; font-size: 17px; display: flex; justify-content: space-between; align-items: baseline; }
+  .rescol > h3 span { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .rescol .scroll { max-height: 520px; overflow-y: auto; padding-right: 4px; }
   .res { background: var(--bg-low); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
   .res .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .res .top b { font-size: 16px; }
@@ -409,11 +414,14 @@ function renderHealth() {
   const notes = h.notes.map(n => `<div class="res"><div class="top"><span class="when" style="margin-left:0">${fmtDate(n.published_at)}</span></div>
     <p>${esc(n.text)}</p></div>`).join("");
   const none = t => `<div class="empty">${t}</div>`;
+  const col = (title, n, body) => `<div class="rescol"><h3>${title}<span>${n || ""}</span></h3><div class="scroll">${body}</div></div>`;
   $("healthBody").innerHTML =
-    sec("Анализи", labs || none("Нема објавени анализи.")) +
-    sec("Наоди", finds || none("Нема објавени наоди.")) +
-    sec("Терапија и потсетници", meds || none("Нема лекови.")) +
-    sec("Белешки од лекарот", notes || none("Нема белешки."));
+    `<div class="hsec cols3">` +
+    col("Анализи", h.lab_panels.length, labs || none("Нема објавени анализи.")) +
+    col("Наоди", h.findings.length, finds || none("Нема објавени наоди.")) +
+    col("Белешки од лекарот", h.notes.length, notes || none("Нема белешки.")) +
+    `</div>` +
+    sec("Терапија и потсетници", meds || none("Нема лекови."));
 }
 
 // One card per area; the colour bar follows the same rule everywhere (amber: look at it, red: act).
