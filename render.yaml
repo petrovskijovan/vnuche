@@ -1,0 +1,34 @@
+# Render Blueprint for the Внуче backend (Dashboard -> New -> Blueprint -> pick this repo).
+# Secrets marked `sync: false` are asked for once in the dashboard and never stored in git.
+services:
+  - type: web
+    name: vnuche-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: VEZILKA_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: AUDIT_KEY
+        generateValue: true
+      - key: LLM_PROVIDER
+        value: vezilka
+      - key: VEZILKA_BASE_URL
+        value: https://litellm.vezilka.ai/v1
+      - key: VEZILKA_MODEL
+        value: qwen4-2
+      - key: ASR_BACKEND
+        value: gateway
+      - key: ASR_MODEL
+        value: whisper
+      - key: TTS_MODEL
+        value: omnivoice

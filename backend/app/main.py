@@ -6,8 +6,11 @@ Without DATABASE_URL it serves the in-memory demo patient; device token: dev-tok
 
 import json
 import logging
+import threading
+import time
+from collections import deque
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
 from app import pipeline
@@ -111,8 +114,45 @@ class PairIn(BaseModel):
     fcm_token: str | None = None
 
 
+class _RateLimit:
+    """In-memory sliding window. One instance is enough: the backend runs as a single process.
+    The global cap is what stops brute force of 6-digit codes; the per-client cap keeps one
+    client from using it all up (the client key comes from X-Forwarded-For and can be spoofed)."""
+
+    def __init__(self, per_client: int, total: int, window_s: float = 60.0):
+        self.per_client, self.total, self.window = per_client, total, window_s
+        self.hits: dict[str, deque] = {}
+        self.all: deque = deque()
+        self.lock = threading.Lock()
+
+    def check(self, key: str) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            for q in (self.all, self.hits.setdefault(key, deque())):
+                while q and now - q[0] > self.window:
+                    q.popleft()
+            if len(self.all) >= self.total or len(self.hits[key]) >= self.per_client:
+                return False
+            self.all.append(now)
+            self.hits[key].append(now)
+            if len(self.hits) > 10_000:  # drop idle clients
+                self.hits = {k: q for k, q in self.hits.items() if q}
+            return True
+
+
+# 10^6 codes, each valid 15 minutes: at 30 tries/min a guess succeeds with p < 0.0005 per code.
+_pair_limit = _RateLimit(per_client=5, total=30)
+
+
+def _client_key(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for")
+    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
+
+
 @app.post("/pair")
-def pair(body: PairIn):
+def pair(body: PairIn, request: Request):
+    if not _pair_limit.check(_client_key(request)):
+        raise HTTPException(429, "too many attempts, try again in a minute")
     if not (body.code.isdigit() and len(body.code) == 6):
         raise HTTPException(400, "code must be 6 digits")
     res = get_repo().redeem_pairing_code(body.code, body.fcm_token)

@@ -139,3 +139,12 @@ def test_emergency_survives_garbled_asr():
     from app.safety import detect_emergency
     assert detect_emergency("Местие га воградите.") is not None
     assert detect_emergency("Како ми е шеќерот?") is None
+
+
+def test_pair_rate_limit():
+    from app.main import _RateLimit
+    rl = _RateLimit(per_client=2, total=3)
+    assert rl.check("a") and rl.check("a")
+    assert not rl.check("a")          # per-client cap
+    assert rl.check("b")
+    assert not rl.check("c")          # global cap
