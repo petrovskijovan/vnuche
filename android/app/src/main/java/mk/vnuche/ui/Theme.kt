@@ -55,7 +55,9 @@ object Bv {
     val AmberBg = Color(0xFFFFF4DC)
     val AmberText = Color(0xFF7A4F00)
     val AmberTextDark = Color(0xFF3B2A00)
-    val Red = Color(0xFFC62828)         // HELP only
+    val Red = Color(0xFFC62828)         // HELP; also the border of a late dose (user's choice)
+    val LateBg = Color(0xFFFDECEC)      // late dose card / reminder background
+    val LateText = Color(0xFF8E1616)    // late dose text, ~8:1 on LateBg
 
     val ScreenPadding = 18.dp
     val Gap = 14.dp

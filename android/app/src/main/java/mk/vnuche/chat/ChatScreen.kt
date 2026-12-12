@@ -29,7 +29,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.scale
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,7 +113,7 @@ fun ChatScreen(ui: HomeUi, onMic: () -> Unit, onEnd: () -> Unit, onAction: (Chat
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            BigMic(speaking = ui.phase == Phase.SPEAKING, onClick = onMic)
+            BigMic(listening = ui.phase == Phase.LISTENING, level = ui.micLevel, onClick = onMic)
             HelpButton(onSos)
         }
     }
@@ -203,18 +205,26 @@ private fun ThinkingBubble() {
     }
 }
 
-/** 128 dp mic with a 12 dp GreenPale halo. While the reply is read aloud it shows "stop". */
+/**
+ * 128 dp mic with a 12 dp GreenPale halo. It records in place (no recording screen): while
+ * listening it shows "stop" (tap = send) and the halo follows the voice; otherwise the mic.
+ */
 @Composable
-private fun BigMic(speaking: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(152.dp).clip(CircleShape).background(Bv.GreenPale)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = if (speaking) "Стоп" else "Зборувајте – нова порака" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(128.dp).clip(CircleShape).background(Bv.GreenDark), contentAlignment = Alignment.Center) {
-            if (speaking) StopGlyph(Modifier.size(54.dp)) else MicGlyph(Modifier.size(54.dp))
+private fun BigMic(listening: Boolean, level: Float, onClick: () -> Unit) {
+    val halo by animateFloatAsState(if (listening) 1f + 0.12f * level.coerceIn(0f, 1f) else 1f, label = "halo")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(152.dp).scale(halo).clip(CircleShape).background(if (listening) Bv.Green.copy(alpha = 0.25f) else Bv.GreenPale))
+            Box(
+                Modifier.size(128.dp).clip(CircleShape).background(Bv.GreenDark)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .semantics { contentDescription = if (listening) "Готово, испрати" else "Зборувајте – нова порака" },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (listening) StopGlyph(Modifier.size(54.dp)) else MicGlyph(Modifier.size(54.dp))
+            }
         }
+        if (listening) Text("Ве слушам… допрете за крај", color = Bv.GreenDark, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 

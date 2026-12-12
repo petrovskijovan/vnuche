@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.os.SystemClock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,8 +80,10 @@ data class HomeUi(
     val messages: List<ChatMessage> = emptyList(),
     /** Today's doses only, earliest first. */
     val doses: List<DoseSlot> = emptyList(),
-    /** First dose today not yet taken ("Следен во 20:00"). */
+    /** Next dose still to come today ("Следен во 20:00"). */
     val nextDose: DoseSlot? = null,
+    /** Earliest dose today whose time passed without "Го зедов": shown in red. */
+    val lateDose: DoseSlot? = null,
     /** Non-null inside the reminder window: the home "Мои лекови" button turns amber (screen 1b). */
     val dueDose: DoseSlot? = null,
     /** When recording started (SystemClock.elapsedRealtime), for the timer on screen 3. */
@@ -115,6 +120,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (c.prefs.isPaired) loadConfig()
         viewModelScope.launch { c.doses.taken.collect { refreshDoses() } }
         viewModelScope.launch { while (true) { delay(30_000); refreshDoses() } }
+        // The chat closes itself after a quiet minute: nothing recorded, thought about or read aloud.
+        viewModelScope.launch {
+            ui.map { it.screen == Screen.CHAT && it.phase == Phase.IDLE && it.countdown == null }
+                .distinctUntilChanged()
+                .collectLatest { idle -> if (idle) { delay(CHAT_IDLE_MS); endChat() } }
+        }
     }
 
     // ------------------------------------------------------------------ navigation
@@ -155,7 +166,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshDoses() {
         val now = LocalDateTime.now()
         val slots = Doses.today(medications, now.toLocalDate(), c.doses.taken.value)
-        _ui.update { it.copy(doses = slots, nextDose = Doses.next(slots), dueDose = Doses.reminderDue(slots, now)) }
+        _ui.update { it.copy(doses = slots, nextDose = Doses.next(slots, now), dueDose = Doses.reminderDue(slots, now), lateDose = Doses.late(slots, now)) }
     }
 
     /** Also runs after the permission dialog closes, so contacts appear once access is granted. */
@@ -220,7 +231,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onMicTap() {
         if (_ui.value.countdown != null) { cancelCountdown(); return }
         when (_ui.value.phase) {
-            Phase.SPEAKING -> c.speaker.stop()
+            Phase.SPEAKING -> { // interrupt the reply and listen right away
+                c.speaker.stop()
+                turnJob?.cancel()
+                startTurn()
+            }
             Phase.LISTENING -> recorder.stop()
             Phase.THINKING -> Unit
             Phase.IDLE -> startTurn()
@@ -235,7 +250,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             c.speaker.stop()
-            _ui.update { it.copy(screen = Screen.RECORDING, phase = Phase.LISTENING, recordingSince = SystemClock.elapsedRealtime(), micLevel = 0f) }
+            // From home the recording screen opens; inside the chat the mic records in place.
+            _ui.update {
+                val next = if (it.screen == Screen.CHAT) Screen.CHAT else Screen.RECORDING
+                it.copy(screen = next, phase = Phase.LISTENING, recordingSince = SystemClock.elapsedRealtime(), micLevel = 0f)
+            }
             Earcon.start()
             val wav = withContext(Dispatchers.IO) { recorder.record { level -> _ui.update { it.copy(micLevel = level) } } }
             Earcon.stop()
@@ -417,6 +436,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         !(ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
 
     companion object {
+        private const val CHAT_IDLE_MS = 60_000L
         private const val MAX_FREQUENT = 4
         private const val MAX_CHOICES = 3
         /** Countdown lines are prefetched; an uncached one may wait this long, then the countdown runs silent. */

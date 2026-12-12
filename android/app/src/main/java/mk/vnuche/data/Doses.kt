@@ -60,8 +60,19 @@ object Doses {
             }
             .sortedBy { it.time }
 
-    /** First dose today not yet taken (may be in the past), else null. */
-    fun next(slots: List<DoseSlot>): DoseSlot? = slots.firstOrNull { !it.taken }
+    /**
+     * The next dose still to come today ("Следен во 20:00"), else null. A missed morning dose is not
+     * "next": the meds screen shows it as unconfirmed instead.
+     */
+    fun next(slots: List<DoseSlot>, now: LocalDateTime): DoseSlot? =
+        slots.firstOrNull { !it.taken && it.date.atTime(it.time).isAfter(now) }
+
+    /** True once a dose's time has passed and it is still not taken. Late doses are shown in red. */
+    fun isLate(slot: DoseSlot, now: LocalDateTime): Boolean =
+        !slot.taken && now.isAfter(slot.date.atTime(slot.time))
+
+    /** The earliest late dose today, else null. */
+    fun late(slots: List<DoseSlot>, now: LocalDateTime): DoseSlot? = slots.firstOrNull { isLate(it, now) }
 
     /**
      * The dose the home screen shows as the amber reminder (screen 1b): from [leadMinutes] before

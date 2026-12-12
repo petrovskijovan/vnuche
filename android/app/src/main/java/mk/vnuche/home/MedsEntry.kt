@@ -53,12 +53,33 @@ private val AmberHalo = Color(0xFFFBE3B0)
 
 /**
  * The "Мои лекови" button on the home screen (screen 1). Inside the reminder window ([due] != null)
- * it turns into the amber reminder (screen 1b). Tapping either opens screen 2.
+ * it turns into the amber reminder (screen 1b); once a dose is past its time and not taken
+ * ([late]) it turns red. Tapping any state opens screen 2.
  */
 @Composable
-fun MedsEntry(next: DoseSlot?, due: DoseSlot?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MedsEntry(next: DoseSlot?, due: DoseSlot?, onClick: () -> Unit, modifier: Modifier = Modifier, late: DoseSlot? = null) {
     val shape = RoundedCornerShape(22.dp)
-    if (due != null) {
+    // A late dose turns the button red, unless an upcoming dose is about to be due (amber wins then).
+    val dueIsLate = due != null && due.date.atTime(due.time).isBefore(rememberNow())
+    val red = if (due == null || dueIsLate) (if (dueIsLate) due else late) else null
+    if (red != null) {
+        val headline = "Задоцнето · ${MkDate.clock(red.time)}"
+        val label = medLabel(red)
+        EntryRow(
+            modifier = modifier.clip(shape).background(Bv.LateBg).border(3.dp, Bv.Red, shape),
+            description = "Задоцнет лек. ${MkDate.clock(red.time)}. $label",
+            onClick = onClick,
+            iconBg = Bv.Red,
+            iconColor = Bv.White,
+            chevron = Bv.LateText,
+        ) {
+            Text(headline, color = Bv.LateText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                label, color = Bv.LateText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                lineHeight = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else if (due != null) {
         // The minute only changes once a minute, so the text below recomposes at most that often.
         val minute = rememberNow().truncatedTo(ChronoUnit.MINUTES)
         val headline = reminderHeadline(due, minute)

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mk.vnuche.data.DoseSlot
+import mk.vnuche.data.Doses
 import mk.vnuche.home.HomeUi
 import mk.vnuche.ui.Bv
 import mk.vnuche.ui.HelpButton
@@ -49,19 +50,15 @@ import mk.vnuche.ui.rememberNow
 import mk.vnuche.util.MkDate
 import java.time.LocalDateTime
 
-/** Minutes after a dose's time during which it still counts as "now" (same window as the home reminder). */
-private const val GRACE_MINUTES = 60L
-
-private enum class DoseState { TAKEN, FOCUS, MISSED, LATER }
+private enum class DoseState { TAKEN, FOCUS, LATE, LATER }
 
 /**
  * Screen 2 (design/baba-vero-dizajn/ekrani/Lekovi.dc.html): today's doses only.
  *
  * - Taken: white card, green "Земено" badge.
- * - Focus (amber card with the big "Го зедов лекот" button): the first dose not taken whose time
- *   is not more than [GRACE_MINUTES] in the past, i.e. the one due now or next.
- * - Missed (older, never confirmed): white card with a calm amber "Не е потврдено" note and an
- *   outlined "Го зедов лекот" button, so a late confirmation is still possible without alarm.
+ * - Late (time passed, not confirmed): red card, "Задоцнето · не е потврдено" and the big
+ *   "Го зедов лекот" button.
+ * - Focus (amber card with the big "Го зедов лекот" button): the next dose still to come.
  * - Later: plain white card.
  *
  * Top bar, title row and HELP stay fixed; only the list scrolls.
@@ -69,13 +66,14 @@ private enum class DoseState { TAKEN, FOCUS, MISSED, LATER }
 @Composable
 fun MedsScreen(ui: HomeUi, onBack: () -> Unit, onTaken: (DoseSlot) -> Unit, onSos: () -> Unit) {
     val now = rememberNow()
-    val focus = ui.doses.firstOrNull { !it.taken && !isOverdue(it, now) }
+    val focus = ui.doses.firstOrNull { !it.taken && !Doses.isLate(it, now) }
+    val target = ui.doses.firstOrNull { Doses.isLate(it, now) } ?: focus
     val listState = rememberLazyListState()
 
-    // Bring the dose that matters now into view when the screen opens (index 0 is the day label).
-    val focusIndex = ui.doses.indexOf(focus)
-    LaunchedEffect(focus?.key) {
-        if (focusIndex > 0) listState.animateScrollToItem(focusIndex + 1)
+    // Bring the dose that matters now (late first, else next) into view; index 0 is the day label.
+    val targetIndex = ui.doses.indexOf(target)
+    LaunchedEffect(target?.key) {
+        if (targetIndex > 0) listState.animateScrollToItem(targetIndex + 1)
     }
 
     Column(
@@ -103,8 +101,8 @@ fun MedsScreen(ui: HomeUi, onBack: () -> Unit, onTaken: (DoseSlot) -> Unit, onSo
                 items(ui.doses, key = { it.key }) { slot ->
                     val state = when {
                         slot.taken -> DoseState.TAKEN
+                        Doses.isLate(slot, now) -> DoseState.LATE
                         slot == focus -> DoseState.FOCUS
-                        isOverdue(slot, now) -> DoseState.MISSED
                         else -> DoseState.LATER
                     }
                     DoseCard(slot, state) { onTaken(slot) }
@@ -116,9 +114,6 @@ fun MedsScreen(ui: HomeUi, onBack: () -> Unit, onTaken: (DoseSlot) -> Unit, onSo
     }
 }
 
-private fun isOverdue(slot: DoseSlot, now: LocalDateTime): Boolean =
-    now.isAfter(slot.date.atTime(slot.time).plusMinutes(GRACE_MINUTES))
-
 /** "1 апче · за шеќер"; the model has no meal-relation field, so dose and purpose only. */
 private fun detail(slot: DoseSlot): String =
     listOfNotNull(slot.med.dose, slot.med.purpose).filter { it.isNotBlank() }.joinToString(" · ")
@@ -126,27 +121,32 @@ private fun detail(slot: DoseSlot): String =
 @Composable
 private fun DoseCard(slot: DoseSlot, state: DoseState, onTaken: () -> Unit) {
     val amber = state == DoseState.FOCUS
+    val late = state == DoseState.LATE
     val shape = RoundedCornerShape(20.dp)
     val base = Modifier.fillMaxWidth().clip(shape)
-        .background(if (amber) Bv.AmberBg else Bv.White)
-        .then(if (amber) Modifier.border(2.dp, Bv.AmberBorder, shape) else Modifier)
+        .background(if (amber) Bv.AmberBg else if (late) Bv.LateBg else Bv.White)
+        .then(
+            if (amber) Modifier.border(2.dp, Bv.AmberBorder, shape)
+            else if (late) Modifier.border(2.dp, Bv.Red, shape)
+            else Modifier
+        )
         .padding(horizontal = 16.dp, vertical = 14.dp)
 
     Column(base, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 MkDate.clock(slot.time),
-                color = if (amber) Bv.AmberText else Bv.TextMuted,
+                color = if (amber) Bv.AmberText else if (late) Bv.LateText else Bv.TextMuted,
                 fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.width(72.dp),
             )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(slot.med.name, color = if (amber) Bv.AmberTextDark else Bv.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(slot.med.name, color = if (amber) Bv.AmberTextDark else if (late) Bv.LateText else Bv.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 val d = detail(slot)
-                if (d.isNotEmpty()) Text(d, color = if (amber) Bv.AmberText else Bv.TextMuted, fontSize = 16.sp)
-                if (state == DoseState.MISSED) {
-                    Text("Не е потврдено", color = Bv.AmberText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (d.isNotEmpty()) Text(d, color = if (amber) Bv.AmberText else if (late) Bv.LateText else Bv.TextMuted, fontSize = 16.sp)
+                if (late) {
+                    Text("Задоцнето · не е потврдено", color = Bv.LateText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
             if (state == DoseState.TAKEN) {
@@ -157,8 +157,7 @@ private fun DoseCard(slot: DoseSlot, state: DoseState, onTaken: () -> Unit) {
             }
         }
         when (state) {
-            DoseState.FOCUS -> TakenButton(onTaken, filled = true)
-            DoseState.MISSED -> TakenButton(onTaken, filled = false)
+            DoseState.FOCUS, DoseState.LATE -> TakenButton(onTaken, filled = true)
             else -> Unit
         }
     }

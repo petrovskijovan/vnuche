@@ -97,7 +97,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(Bv.Gap),
     ) {
         TopBar(now, side)
-        MedsEntry(next = ui.nextDose, due = ui.dueDose, onClick = onMeds, modifier = side)
+        MedsEntry(next = ui.nextDose, due = ui.dueDose, late = ui.lateDose, onClick = onMeds, modifier = side)
         Contacts(ui.contacts + ui.frequent, onContact, side)
         MicArea(onMic, Modifier.weight(1f).fillMaxWidth().then(side))
         HelpButton(onSos, side)
@@ -134,14 +134,42 @@ private fun Contacts(contacts: List<Contact>, onContact: (Contact) -> Unit, side
     }
 }
 
+/** Words that mark a relation ("ќерка ми", "синот", "д-р"), not a name. */
+private val RelationWord = Regex(
+    "(^|\\s)(ќерк\\w*|синот|син|внук\\w*|внуч\\w*|сопруг\\w*|маж|жена|сестр\\w*|брат\\w*|мајк\\w*|мама|тато|татко|" +
+        "д-р|доктор\\w*|сосед\\w*|снаа|зет|кум\\w*|пријател\\w*|баба|дедо)(\\s|$)",
+    RegexOption.IGNORE_CASE, // Android regex is Unicode-aware; the (?U) flag is not supported there
+)
+
+/**
+ * (role, name) of a contact. Caregivers fill nickname/label both ways round
+ * ("ќерка ми" + "Марија", or "Марко" + "синот"), so the field with a relation word is the role.
+ */
+private fun roleAndName(c: Contact): Pair<String, String> {
+    val nick = c.nickname.trim()
+    val label = c.label?.trim().orEmpty()
+    return when {
+        label.isEmpty() -> "" to nick
+        else -> {
+            val nickIsRole = RelationWord.containsMatchIn(nick)
+            val labelIsRole = RelationWord.containsMatchIn(label)
+            // Both look like roles ("докторката" / "д-р Ана Петровска"): the one with fewer words is the role.
+            val nickWins = if (nickIsRole == labelIsRole) words(nick) < words(label) else nickIsRole
+            if (nickWins) nick to label else label to nick
+        }
+    }
+}
+
+private fun words(s: String) = s.split(' ').count { it.isNotBlank() }
+
 @Composable
 private fun ContactCard(c: Contact, avatar: Color, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val role = c.label?.trim().orEmpty()
     // Family contacts: role big ("ќерка ми"), name small. Phone-book contacts have no role.
-    val big = role.ifEmpty { c.nickname }
-    val small = if (role.isNotEmpty()) c.nickname else if (c.fromPhone) "често" else ""
-    val spoken = if (role.isNotEmpty()) "$role ${c.nickname}" else c.nickname
+    val (role, name) = roleAndName(c)
+    val big = role.ifEmpty { name }
+    val small = if (role.isNotEmpty()) name else if (c.fromPhone) "често" else ""
+    val spoken = if (role.isNotEmpty()) "$role $name" else name
     Column(
         Modifier.width(CardWidth).heightIn(min = CardMinHeight)
             .shadow(1.dp, CardShape).clip(CardShape).background(Bv.White)
