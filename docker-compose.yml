@@ -1,0 +1,24 @@
+# RepoRun (FINKI) stack for the Внуче backend. Ingress and access are in stack.yml.
+# Env values are set in the RepoRun UI/API (stack -> Environment), never in this file.
+services:
+  api:
+    build: ./backend
+    cpus: 1.0
+    mem_limit: 512m
+    environment:
+      - PORT=8000
+      - VEZILKA_API_KEY=${VEZILKA_API_KEY}
+      - DATABASE_URL=${DATABASE_URL}
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - AUDIT_KEY=${AUDIT_KEY}
+      - LLM_PROVIDER=vezilka
+      - VEZILKA_BASE_URL=https://litellm.vezilka.ai/v1
+      - VEZILKA_MODEL=${VEZILKA_MODEL:-qwen4-2}
+      - ASR_BACKEND=gateway
+      - ASR_MODEL=whisper
+      - TTS_MODEL=omnivoice
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

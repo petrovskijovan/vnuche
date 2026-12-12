@@ -1,0 +1,10 @@
+# RepoRun ingress. The ajhak workspace allows only `team` access (signed-in teammates).
+version: 1
+
+ingress:
+  - name: api
+    service: api
+    port: 8000
+    primary: true
+    access:
+      type: team
