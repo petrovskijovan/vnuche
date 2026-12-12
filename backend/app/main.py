@@ -13,7 +13,7 @@ from collections import deque
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from app import caregiver, doctor, pipeline
+from app import caregiver, doctor, download, pipeline
 from app.auth import require_device, require_user
 from app.repo import get_repo
 from app.vitals import routes as vitals_routes
@@ -23,6 +23,7 @@ app = FastAPI(title="Внуче API")
 app.include_router(doctor.router)  # doctor panel: /doctor (page) and /doctor/api/*
 app.include_router(vitals_routes.router)  # sensor readings: /device/vitals
 app.include_router(caregiver.router)  # caregiver page: /caregiver (charts, vitals alerts)
+app.include_router(download.router)  # demo APK: /download
 
 MAX_AUDIO_BYTES = 2_000_000  # ~60 s of 16 kHz PCM16; the phone caps at 15 s
 

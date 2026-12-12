@@ -41,3 +41,6 @@ inbox/
 
 # recorder keys (copy recorder/config.example.js)
 recorder/config.js
+
+# demo APK served by the backend at /download (the only APK in git)
+!backend/app/download/vnuche-demo.apk
