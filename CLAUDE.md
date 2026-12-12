@@ -74,7 +74,9 @@ Read these before larger work:
   `/device/doses` (medication, dose, local scheduled time; deduped per scheduled dose); voice
   confirmations land the same way. Stored as `events` kind `med_taken`; the page polls
   `/caregiver/api/seniors/{id}/doses` and shows green "Земен лек" cards + a toast in the feed
-  (amber when > 30 min late).
+  (amber when > 30 min late), plus a "Лекови денес" box above the sensors: one chip per reminder
+  time today (taken / late / not confirmed 30+ min after / still to come), matched by medicine name
+  and scheduled time. Doctor PDFs sit right under it ("Ново" for 24 h, toast when one is published).
   Demo: `backend/.venv/Scripts/python ml/sensors/replay.py --scenario hypertension` (also hypotension,
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.

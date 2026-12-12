@@ -186,7 +186,24 @@
   .med:last-child { border-bottom: 0; }
   .med b { font-size: 16px; }
   .med .times { margin-left: auto; font-weight: 600; color: var(--green-deep); font-variant-numeric: tabular-nums; }
-  .docs-card { margin-top: 16px; }
+  /* today's medicines, above the sensors */
+  .medbox { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg-low);
+            border-left: 5px solid var(--green-light); }
+  .medbox.fresh { animation: glowg 1.6s ease 3; }
+  .medbox .head { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--green-deep); }
+  .medbox .head svg { color: var(--green-light); flex: none; }
+  .medbox .head .muted { font-weight: 400; margin-left: auto; font-size: 13px; }
+  .medbox .last { margin-top: 4px; }
+  .slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .slot { font-size: 13px; padding: 4px 10px; border-radius: 99px; background: #fff; border: 1.5px solid var(--line);
+          font-variant-numeric: tabular-nums; }
+  .slot.taken { background: var(--green-tint); border-color: var(--green-tint); color: var(--green-deep); font-weight: 600; }
+  .slot.late { background: var(--amber-tint); border-color: var(--amber-tint); color: #8A5A00; font-weight: 600; }
+  .slot.missed { border-color: var(--amber-mark); color: #8A5A00; }
+  .slot.due { color: var(--muted); }
+  .docbox #docs { margin-top: 6px; }
+  .doc .newb { flex: none; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px;
+               background: var(--green-light); color: #fff; }
   .doc { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
   .doc:last-child { border-bottom: 0; }
   .doc .ico { width: 34px; height: 40px; border-radius: 6px; background: var(--green-tint); color: var(--green-deep);
@@ -234,6 +251,11 @@
       </div>
       <div class="overview" id="overview" aria-label="Преглед"></div>
       <div class="docnote" id="docnote" hidden></div>
+      <div class="medbox" id="medbox" aria-live="polite" hidden></div>
+      <div class="docbox" id="docsCard" aria-label="Документи од лекарот">
+        <h3 class="subhead">Документи од лекарот</h3>
+        <div id="docs"><div class="empty">Нема документи.</div></div>
+      </div>
       <h3 class="subhead">Сензори · сега</h3>
       <div class="tiles" id="tiles"></div>
     </section>
@@ -241,10 +263,6 @@
     <section class="card health-card" id="health" aria-label="Резултати од лекарот">
       <h2>Резултати од лекарот</h2>
       <div id="healthBody"><div class="empty">Се вчитува…</div></div>
-    </section>
-    <section class="card docs-card" id="docsCard" aria-label="Документи">
-      <h2>Документи од лекарот</h2>
-      <div id="docs"><div class="empty">Нема документи.</div></div>
     </section>
   </div>
   <aside class="card alerts-card" aria-label="Известувања">
@@ -284,7 +302,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const HOUR = 3600e3;
 
-let docs = [], olderOpen = false, health = null;
+let docs = [], olderOpen = false, health = null, firstDocs = true;
 let senior = null, days = 7, lastAlertId = 0, alerts = [], data = null, firstLoad = true;
 let lastDoseId = 0, doses = [], firstDoses = true;
 const freshDoses = new Set(); // doses that arrived while the page was open (animate once)
@@ -336,7 +354,7 @@ async function start() {
   $("avatar").textContent = senior.display_name.trim()[0] || "";
   lastAlertId = 0; alerts = []; firstLoad = true; freshIds.clear();
   lastDoseId = 0; doses = []; firstDoses = true; freshDoses.clear();
-  olderOpen = false;
+  olderOpen = false; docs = []; firstDocs = true;
   await Promise.all([loadVitals(), loadAlerts(), loadDoses(), loadDocs(), loadHealth()]);
   stopTimers();
   window._t1 = setInterval(() => { loadAlerts(); loadDoses(); }, 3000);
@@ -362,7 +380,7 @@ const stBadge = st => st ? `<span class="st ${esc(st)}">${STATUS[st] || ""}</spa
 async function loadHealth() {
   if (!senior) return;
   try { health = await api(`/seniors/${senior.id}/health`); } catch { return; }
-  renderHealth(); renderOverview();
+  renderHealth(); renderOverview(); renderMeds();
 }
 
 function renderHealth() {
@@ -439,16 +457,68 @@ const KIND = { lab: "Лабораторија", finding: "Наод" };
 
 async function loadDocs() {
   if (!senior) return;
-  try { docs = await api(`/seniors/${senior.id}/documents`); } catch { return; }
+  let fresh;
+  try { fresh = await api(`/seniors/${senior.id}/documents`); } catch { return; }
+  const known = new Set(docs.map(x => x.id)), wasFirst = firstDocs; firstDocs = false;
+  docs = fresh;
   renderDocs();
+  const added = wasFirst ? [] : docs.filter(x => !known.has(x.id));
+  if (added.length) showDocToast(added[0]);
 }
 
 function docRow(x) {
   const kb = Math.max(1, Math.round(x.size_bytes / 1024));
   const about = x.result_title ? `${KIND[x.result_kind] || ""}: ${esc(x.result_title)} · ` : "";
+  const isNew = Date.now() - x.published_at < 24 * HOUR;
   return `<div class="doc"><div class="ico" aria-hidden="true">PDF</div><div class="body">
     <a href="/caregiver/api/seniors/${esc(senior.id)}/documents/${esc(x.id)}/file" target="_blank" rel="noopener">${esc(x.file_name)}</a>
-    <div class="sub">${about}${fmtFull.format(x.published_at)} · ${kb} KB</div></div></div>`;
+    <div class="sub">${about}${fmtFull.format(x.published_at)} · ${kb} KB</div></div>${isNew ? '<span class="newb">Ново</span>' : ""}</div>`;
+}
+
+function showDocToast(x) {
+  const t = $("toast");
+  t.className = "toast dose";
+  t.innerHTML = `<span class="ico" style="color:var(--green-light);font-weight:800">PDF</span>
+    <div><b>Нов документ од лекарот</b><div class="tt">${esc(x.file_name)}</div></div>`;
+  t.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add("show")));
+  t.onclick = () => { hideToast(); $("docsCard").scrollIntoView({ behavior: "smooth", block: "center" }); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 9000);
+}
+
+// ---------------------------------------------------------------- today's medicines (above the sensors)
+// Each reminder time today becomes a chip: taken (green), taken late (amber), not confirmed 30+ min
+// after its time (amber outline) or still to come (grey). Voice confirmations have no time slot.
+function hhmm(s) { const m = /T(\d{2}:\d{2})/.exec(s || ""); return m ? m[1] : null; }
+function todayIso() { const p = sk(Date.now()); return `${p.y}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`; }
+
+function renderMeds(flash) {
+  const box = $("medbox");
+  const t0 = skopjeMidnight(Date.now()), today = todayIso(), nowHm = fmtTime.format(Date.now());
+  const taken = doses.filter(d => d.ts >= t0);
+  const meds = (health && health.medications) || [];
+  if (!meds.length && !taken.length) { box.hidden = true; return; }
+  const used = new Set(), slots = [];
+  for (const m of meds) for (const time of m.times) {
+    const d = taken.find(x => !used.has(x.id) && x.medication === m.name
+      && (x.scheduled || "").startsWith(today) && hhmm(x.scheduled) === time);
+    if (d) used.add(d.id);
+    const [h, mi] = time.split(":").map(Number), [nh, nm] = nowHm.split(":").map(Number);
+    const overdue = nh * 60 + nm - (h * 60 + mi) > 30;
+    const cls = d ? (d.late_minutes != null ? "late" : "taken") : overdue ? "missed" : "due";
+    const what = d ? `✓ ${fmtTime.format(d.ts)}` : overdue ? "не е потврден" : "следува";
+    slots.push({ time, html: `<span class="slot ${cls}">${esc(time)} · ${esc(m.name)} · ${what}</span>` });
+  }
+  for (const d of taken) if (!used.has(d.id))  // voice "го зедов" or a dose time the doctor has since changed
+    slots.push({ time: fmtTime.format(d.ts), html: `<span class="slot taken">✓ ${fmtTime.format(d.ts)} · ${esc(d.medication)}</span>` });
+  slots.sort((a, b) => a.time.localeCompare(b.time));
+  const last = taken[0];
+  box.innerHTML = `<div class="head">${DOSE_ICON}Лекови денес
+      <span class="muted">${taken.length} ${taken.length === 1 ? "земен" : "земени"}</span></div>
+    <div class="last">${last ? esc(last.text) : "Денес уште нема потврден лек."}</div>
+    <div class="slots">${slots.map(s => s.html).join("")}</div>`;
+  box.hidden = false;
+  if (flash) { box.classList.remove("fresh"); void box.offsetWidth; box.classList.add("fresh"); }
 }
 
 function renderDocs() {
@@ -509,7 +579,7 @@ async function loadDoses() {
   if (!wasFirst) fresh.forEach(d => freshDoses.add(d.id));
   doses = [...fresh, ...doses].sort((a, b) => b.ts - a.ts || b.id - a.id).slice(0, 200);
   renderAlerts();
-  if (!wasFirst && fresh.length) showDoseToast(fresh[0]);
+  if (!wasFirst && fresh.length) { showDoseToast(fresh[0]); renderMeds(true); }
   setTimeout(() => fresh.forEach(d => freshDoses.delete(d.id)), 6000);
 }
 
@@ -546,7 +616,7 @@ function sourceBadge(a) {
 }
 
 function renderAlerts() {
-  renderOverview();
+  renderOverview(); renderMeds();
   const box = $("alerts");
   const unseen = alerts.filter(a => a.status !== "seen").length;
   $("count").hidden = !unseen; $("count").textContent = unseen;
