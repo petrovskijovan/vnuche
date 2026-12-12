@@ -104,6 +104,12 @@ class ApiClient(
         execute(authed(Request.Builder().url("$baseUrl/device/doses").post(body)).build())
     }
 
+    /** Doses taken on any phone of this senior or confirmed by voice, last 3 days ([DoseSync]). */
+    suspend fun takenDoses(): List<TakenDose> = withContext(Dispatchers.IO) {
+        val req = authed(Request.Builder().url("$baseUrl/device/doses").get()).build()
+        json.decodeFromString<TakenDoses>(execute(req)).taken
+    }
+
     /** Exchanges the 6-digit code from the family web app for a device token. No auth header. */
     suspend fun pair(code: String, fcmToken: String? = null): PairResponse = withContext(Dispatchers.IO) {
         val body = json.encodeToString(PairRequest(code, fcmToken)).toRequestBody("application/json".toMediaType())

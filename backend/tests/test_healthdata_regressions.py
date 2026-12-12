@@ -28,3 +28,16 @@ class _InPersonRepo(FixtureRepo):
 def test_in_person_panel_does_not_hide_other_results():
     r = healthdata.lab_results(_InPersonRepo(), DEMO_SENIOR_ID, "нешто непознато")
     assert sum(len(p.get("values", [])) for p in r["panels"]) == 5
+
+
+class _TwoPanelsRepo(FixtureRepo):
+    def lab_results(self, senior_id, test=None, limit=3):
+        new = {"title": "Нова", "values": [{"test_name": "Глукоза", "value": 6.1, "unit": "mmol/L", "flag": "normal"}]}
+        old = {"title": "Стара", "values": [{"test_name": "Глукоза", "value": 7.9, "unit": "mmol/L", "flag": "high"}]}
+        return {"panels": [new, old][:limit]}
+
+
+def test_voice_reads_only_the_newest_result():
+    for test in (None, "шеќер", "нешто непознато"):
+        r = healthdata.lab_results(_TwoPanelsRepo(), DEMO_SENIOR_ID, test)
+        assert [p["title"] for p in r["panels"]] == ["Нова"], test

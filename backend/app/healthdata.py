@@ -1,6 +1,6 @@
 """Health data tools that understand everyday words (app/medterms.py).
 
-lab_results  "шеќер" -> the Глукоза / GLU values, plus sentences of the doctor's notes and findings
+lab_results  "шеќер" -> the Глукоза / GLU values of the newest panel that has them, plus sentences of the doctor's notes and findings
              that mention it. Vital-sign words (притисок, пулс, кислород) go to `vitals`.
 vitals       latest blood pressure, pulse and oxygen from the watch and cuff, with 7-day averages.
 
@@ -14,6 +14,19 @@ from app import medterms
 from app.vitals.features import local_hhmm, utc_offset_s
 
 VITALS_DAYS = 7
+# The assistant reads only the newest result (user decision); older ones are on the caregiver page.
+VOICE_RESULTS = 1
+
+
+def _newest(panels: list) -> list:
+    """The newest panel with values, plus any newer in-person-only panel (the senior still hears that
+    the doctor wants to talk). `panels` is newest first."""
+    out = []
+    for p in panels:
+        out.append(p)
+        if p.get("values"):
+            break
+    return out
 _VITAL_NAMES = {"sys": "горен притисок", "dia": "долен притисок", "hr": "пулс", "spo2": "кислород во крвта"}
 _VITAL_UNITS = {"sys": "mmHg", "dia": "mmHg", "hr": "отчукувања во минута", "spo2": "%"}
 _MONTHS = ["јануари", "февруари", "март", "април", "мај", "јуни", "јули", "август",
@@ -29,8 +42,9 @@ def lab_results(repo, senior_id: str, test: str | None) -> dict:
         # Only a filter that kept real values counts: in-person-only panels have no values and would
         # otherwise make empty-filtered panels look like an answer.
         if res and any(p.get("values") for p in res.get("panels", [])):
-            return res
-        return repo.lab_results(senior_id, None)
+            return {**res, "panels": _newest(res["panels"])}
+        res = repo.lab_results(senior_id, None)
+        return {**res, "panels": _newest(res.get("panels", []))}
     if term.vitals:
         return vitals(repo, senior_id) | {"asked": test}
 
@@ -49,7 +63,7 @@ def lab_results(repo, senior_id: str, test: str | None) -> dict:
     texts += [n.get("text") or "" for n in repo.doctor_notes(senior_id).get("notes", [])]
     mentions = list(dict.fromkeys(medterms.sentences_about(term, texts)))
 
-    out: dict = {"asked": test, "what_it_is": term.plain, "panels": panels}
+    out: dict = {"asked": test, "what_it_is": term.plain, "panels": _newest(panels)}
     if mentions:
         out["doctor_mentions"] = mentions
     if not any("values" in p for p in panels) and not mentions:

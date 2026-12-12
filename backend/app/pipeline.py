@@ -15,7 +15,7 @@ import logging
 import re
 import time
 
-from app import grounding, healthdata, info
+from app import doses, grounding, healthdata, info
 from app.config import settings
 from app.llm import get_provider
 from app.llm.base import ToolCall, ToolOutcome
@@ -74,7 +74,7 @@ def _run_data_tool(repo, senior_id: str, call: ToolCall):
         case "get_vitals":
             return healthdata.vitals(repo, senior_id)
         case "get_latest_findings":
-            return repo.findings(senior_id, a.get("kind"))
+            return repo.findings(senior_id, a.get("kind"), limit=healthdata.VOICE_RESULTS)
         case "get_therapy":
             return repo.therapy(senior_id)
         case "get_doctor_notes":
@@ -82,7 +82,7 @@ def _run_data_tool(repo, senior_id: str, call: ToolCall):
         case "request_doctor_callback":
             return repo.add_callback(senior_id, a.get("reason") or "")
         case "confirm_medication_taken":
-            return repo.confirm_medication(senior_id, a.get("medication"))
+            return doses.confirm_by_voice(repo, senior_id, a.get("medication"))
     return {"error": f"unknown tool {call.name}"}
 
 

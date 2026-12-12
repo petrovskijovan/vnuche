@@ -24,17 +24,29 @@ data class DoseSlot(
 
 /**
  * Which doses were confirmed ("Го зедов"). Shared by the meds screen, the home reminder and the
- * notification action, so one confirmation marks the dose taken everywhere. Stays on the phone.
- * Only the last few days are kept.
+ * notification action, so one confirmation marks the dose taken everywhere. [DoseSync] adds doses
+ * confirmed on the senior's other phones or by voice. Only the last few days are kept.
  */
 class DoseStore(context: Context) {
     private val sp = context.getSharedPreferences("vnuche_doses", Context.MODE_PRIVATE)
     private val _taken = MutableStateFlow(load())
     val taken: StateFlow<Set<String>> = _taken.asStateFlow()
 
-    fun markTaken(key: String) {
+    @Synchronized
+    fun markTaken(key: String) = markAll(setOf(key))
+
+    /** Adds doses confirmed elsewhere (another phone, by voice). Returns the keys that were new here. */
+    @Synchronized
+    fun merge(keys: Collection<String>): Set<String> {
+        refresh()
+        val added = keys.toSet() - _taken.value
+        if (added.isNotEmpty()) markAll(added)
+        return added
+    }
+
+    private fun markAll(keys: Set<String>) {
         val cutoff = LocalDate.now().minusDays(KEEP_DAYS).toString()
-        val next = (_taken.value + key).filter { it.substringBefore('|') >= cutoff }.toSet()
+        val next = (_taken.value + keys).filter { it.substringBefore('|') >= cutoff }.toSet()
         sp.edit().putStringSet(KEY, next).apply()
         _taken.value = next
     }

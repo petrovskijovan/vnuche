@@ -42,3 +42,16 @@ def test_dose_text_without_scheduled_key():
     from app.caregiver import dose_text
     text, late = dose_text({"ts": time.time(), "medication": "Амлодипин"}, "Вера")
     assert text.startswith("Вера го зеде лекот Амлодипин во ") and late is None
+
+
+def test_caregiver_sees_every_published_result_not_only_the_newest_three(client):
+    # The assistant reads the 3 newest results; the caregiver page used the same query, so a 4th
+    # analysis (e.g. one with an older sample date published today) never reached the family.
+    import app.repo as repo_mod
+    c, repo = client, repo_mod._repo
+    seen = {}
+    real_labs, real_finds = repo.lab_results, repo.findings
+    repo.lab_results = lambda sid, test=None, limit=3: seen.setdefault("labs", limit) and real_labs(sid, test, limit)
+    repo.findings = lambda sid, kind=None, limit=3: seen.setdefault("finds", limit) and real_finds(sid, kind, limit)
+    assert c.get("/caregiver/api/seniors/00000000-0000-0000-0000-000000000001/health").status_code == 200
+    assert seen["labs"] > 3 and seen["finds"] > 3

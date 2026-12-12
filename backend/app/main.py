@@ -155,6 +155,14 @@ class DoseIn(BaseModel):
     scheduled: str | None = Field(None, max_length=32)  # local dose time, "2026-12-12T08:00"
 
 
+@app.get("/device/doses")
+def doses_taken_recent(device: dict = Depends(require_device)):
+    """Doses taken in the last 3 days, from any phone or by voice: [{"medication", "scheduled"}].
+    Each phone marks these taken, so a dose confirmed on one phone stops reminding on the others."""
+    from app import doses
+    return {"taken": doses.taken_recent(get_repo(), str(device["senior_id"]))}
+
+
 @app.post("/device/doses")
 def dose_taken(body: DoseIn, device: dict = Depends(require_device)):
     """The phone reports "Го зедов" so the caregiver page shows which medicine was taken.

@@ -1,72 +1,41 @@
-Работиме на хакатон за Вештачка интелигенција. Предложи идеји користејќи ги следниве ресурси и информации.
-**11 теми / 11 topics**
-Темите се намерно широки, а може да предложите и своја идеја. / The topics are deliberately broad, and you can propose your own idea.
+**Тим / Team:** Big MicheAI
+**Членови / Members:** Филип Бојаџиевски, Јован Петровски
+**Тема и предизвик / Theme and challenge:** 6. Здравство (и 2. Јазик и говор): гласовен асистент на македонски за постари лица
 
-1. Образование / Education
-2. Јазик и говор / Language and speech
-3. Документи и архиви / Documents and archives
-4. Јавна администрација / Public administration
-5. Право и законодавство / Law and legislation
-6. Здравство / Healthcare
-7. Енергетика и инфраструктура / Energy and infrastructure
-8. Земјоделство и животна средина / Agriculture and environment
-9. Бизнис и автоматизација / Business and automation
-10. Култура и медиуми / Culture and media
-11. Доверлива ВИ / Trustworthy AI
-**📢 Податоци за хакатонот (1/4)**
+## 1. Идеја / Idea
 
-За секоја од 11-те теми подготвивме листа на јавни податочни множества што секој може да ги преземе, како и податоци од организаторите. Некои множества служат за повеќе теми. **Не сте ограничени на нив**: можете да користите и други податоци, доколку лиценцата тоа го дозволува.
-🇲🇰 = податоците содржат македонски.
+**Внуче** е информациски системи кој го олеснува пристапот на стари лица до здравство по дигитален пат. Системот има 3 кориснички групи, старите лица, нивните доктори и медицински лица и блиските. За засегнатите стари луѓе тој е многу едноставен за користење: Android-апликација со едно големо копче: „притисни и зборувај“. На македонски ги повикува блиските, потсетува за лекови, ги чита на глас лабораториските резултати и белешките од докторот, а кога ќе слушне опасност веднаш вклучува SOS. За постарите што не користат паметен телефон и ова може да биде разликата во критични моменти. Покрај тоа системот овозможува поврзување на сензори и ги известува нивните блиски за потенцијални ризици и нагли промени во нивното здравје преку веб апликација.
 
-**1. ВИ во образованието: алатки за наставници и студенти**
-[ASAP](<https://zenodo.org/record/7641695>), [MathDial](<https://github.com/eth-nlped/mathdial>), [MultiSim](<https://huggingface.co/datasets/MichaelR207/MultiSim>), 🇲🇰 [FINKI Exam Questions](<https://huggingface.co/datasets/vezilka-ai/finki-exam-questions>)
+## 2. Цел / Goal
 
-**2. Македонски јазик и говор: ASR, TTS и јазични модели**
-🇲🇰 [Macedonian Corpus](<https://huggingface.co/datasets/LVSTCK/macedonian-corpus-cleaned-dedup>), 🇲🇰 [FLEURS](<https://huggingface.co/datasets/google/fleurs>), 🇲🇰 [MaCoCu-mk](<https://www.clarin.si/repository/xmlui/handle/11356/1801>), 🇲🇰 [MaCoCu-mk-en](<https://www.clarin.si/repository/xmlui/handle/11356/1817>), 🇲🇰 [CLASSLA-web](<https://www.clarin.si/repository/xmlui/handle/11356/2079>), 🇲🇰 [SETimes.MK](<https://www.clarin.si/repository/xmlui/handle/11356/1886>), [ParlaMint](<http://hdl.handle.net/11356/2004>)
-*Од организаторите:* Македонски ASR податоци, Снимки од седниците на Собранието, Дониран аудио и текст корпус
+За поостарите корисници овозможува да добијат точен одговор за своето здравје со еден допир и без да читаат. За докторите овозможува едноставно вчитување на наоди и резултати и едноставно известување на пациентите и нивните блиски. За блиските кои ги надгледуваат овозможува едноставен пристап до здравјето на нивните блиски. Нашите првични тестови покажуваат дека успешно LLMот ги повикува точните алатки во над 94% од случаите, а времето на одговор е од 2-4s. OCR обезбедува едноставно вчитување на хартиени налози.
 
-**3. Дигитализација и разбирање на документи и архиви**
-[CORD](<https://github.com/clovaai/cord>), [DocLayNet](<https://github.com/DS4SD/DocLayNet>), 🇲🇰 [MaCoCu-Genre](<https://www.clarin.si/repository/xmlui/handle/11356/1969>), 🇲🇰 [Tax and Statistics Data](<https://huggingface.co/datasets/vezilka-ai/aj-hak-datasets-ujp-dzs>)
-*Од организаторите:* Скенирана архива на Собранието, Дониран корпус на ракопис
-**📢 Податоци за хакатонот (2/4)**
+## 3. Податоци / Data
 
-**4. ВИ за јавна администрација и граѓански сервиси**
-🇲🇰 [data.gov.mk](<https://data.gov.mk/>), [Spider](<https://yale-lily.github.io/spider>), 🇲🇰 [Tax and Statistics Data](<https://huggingface.co/datasets/vezilka-ai/aj-hak-datasets-ujp-dzs>)
-*Од организаторите:* Правен корпус
+- Синтетички витални знаци за демото(часовник + апарат за притисок), калибрирани на објавени клинички прагови, за тренирање на моделот за аларми. Овие податоци би се интегрирале со вистински податоци во реалното решение.
+- Синтетички лабораториски наоди (PDF, скен, фотографија) за евалуација на OCR. Без вистински пациентски податоци.
 
-**5. Право и законодавство со ВИ**
-[ParlaMint](<http://hdl.handle.net/11356/2004>), 🇲🇰 [data.gov.mk](<https://data.gov.mk/>), [MultiEURLEX](<https://huggingface.co/datasets/coastalcph/multi_eurlex>), [EUR-Lex-Sum](<https://huggingface.co/datasets/dennlinger/eur-lex-sum>), 🇲🇰 [WikiANN](<https://huggingface.co/datasets/unimelb-nlp/wikiann>)
-*Од организаторите:* Македонски ASR податоци, Скенирана архива на Собранието, Правен корпус
+## 4. Модели / Models
 
-**6. ВИ во здравството**
-[FDG-PET-CT-Lesions](<https://www.cancerimagingarchive.net/collection/fdg-pet-ct-lesions/>), [MIMIC-IV Demo](<https://physionet.org/content/mimic-iv-demo/>)
-*Од организаторите:* Македонски ASR податоци
+- `qwen4-2` (VEZILKA): разбирање на барањето и повикување алатки (лекови, резултати, повик, SOS).
+- `whisper` (VEZILKA): говор во текст. `omnivoice` (VEZILKA): природен македонски глас.
+- OCR: `dots.mocr` (главен) и `paddleocr-v8` (резервен) (VEZILKA): читање на скенирани и фотографирани лабораториски наоди за докторот; `qwen4-2` потоа го пополнува формуларот. Текстуален PDF и скен: 100% точни вредности; фотографија од телефон уште не е сигурна, па докторот секогаш го проверува секој ред.
+- HistGradientBoosting (наш трениран на синтетички множества од интернет): аларми од виталните знаци; recall 1,00 со 0,009 лажни аларми дневно, споредено со 6 други модели.
 
-**7. Ене
-**📢 Податоци за хакатонот (3/4)**
+## 5. Како е направено / How it is built
 
-**9. ВИ агенти и автоматизација за мали и средни бизниси**
-[CORD](<https://github.com/clovaai/cord>), 🇲🇰 [Tax and Statistics Data](<https://huggingface.co/datasets/vezilka-ai/aj-hak-datasets-ujp-dzs>), [TED](<https://data.europa.eu/data/datasets/ted-csv>), [Bitext](<https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset>), [BPI Challenge 2017](<https://data.4tu.nl/articles/BPI_Challenge_2017/12696884>), [Enron](<https://www.cs.cmu.edu/~enron/>)
+Android-лаунчер (Kotlin, Compose) → FastAPI-бекенд (Render, Франкфурт) → VEZILKA модели; Supabase Postgres (ЕУ). Секое барање поминува: регекс за итност → LLM со алатки → проверка за заклучен екран → проверка дали одговорот е заснован на податоците → шифриран лог. Аудиото не се чува. Докторот објавува лекови и наоди од веб-панел; семејството гледа аларми.
 
-**10. Култура, медиуми и културно наследство**
-🇲🇰 [Macedonian Corpus](<https://huggingface.co/datasets/LVSTCK/macedonian-corpus-cleaned-dedup>), 🇲🇰 [MaCoCu-mk](<https://www.clarin.si/repository/xmlui/handle/11356/1801>), 🇲🇰 [MaCoCu-mk-en](<https://www.clarin.si/repository/xmlui/handle/11356/1817>), 🇲🇰 [CLASSLA-web](<https://www.clarin.si/repository/xmlui/handle/11356/2079>), 🇲🇰 [SADEmma](<https://www.clarin.si/repository/xmlui/handle/11356/1987>), 🇲🇰 [MetaLangNEWS-Mk](<https://www.clarin.si/repository/xmlui/handle/11356/1652>)
-*Од организаторите:* Македонски ASR податоци, Дониран аудио и текст корпус
+## 6. Линк до решението / Link to the solution
 
-**11. Доверлива и одговорна ВИ**
-🇲🇰 [FINKI Exam Questions](<https://huggingface.co/datasets/vezilka-ai/finki-exam-questions>), 🇲🇰 [Macedonian LLM Eval](<https://huggingface.co/datasets/LVSTCK/macedonian-llm-eval>), 🇲🇰 [COPA-MK](<https://www.clarin.si/repository/xmlui/handle/11356/1687>), [RAGTruth](<https://github.com/ParticleMedia/RAGTruth>), 🇲🇰 [WikiANN](<https://huggingface.co/datasets/unimelb-nlp/wikiann>)
+- **Апликација или сервис / App or service:** https://vnuche-api.onrender.com (почетна страница со линкови до APK, докторот и семејството; првото отворање може да трае до 1 минута)
+- **Како да се проба / How to try it:**
+  1. **Панел за доктор:** https://vnuche-api.onrender.com/doctor (автоматска најава). Додајте лек или прикачете наод (OCR го пополнува формуларот), па „Објави“.
+  2. **Страница за семејство:** https://vnuche-api.onrender.com/caregiver (без најава): виталните знаци на баба Вера за 7 дена и алармите со вредности.
+  3. **Телефон:** APK на https://vnuche-api.onrender.com/download (Android 10+; демо-верзијата никогаш не бира 194).
+  4. **Тестирање на API-от без апликација:** https://vnuche-api.onrender.com/docs → **Authorize** → `dev-token-baba-vera` → `POST /voice` → _Try it out_. Во `text` внесете реченица, а во `context` ставете `{"device_unlocked": true}`. Пробајте: „Кажи ми ги резултатите од крвта“, „Јави се на Марија“, „Ме боли во градите“ (SOS). Со `{"device_unlocked": false}` здравствените прашања се одбиваат.
+- **Код (опционално) / Code (optional):** приватно складиште; достапно на барање
 
-⚠️ **Лиценци:** лиценцата на секое јавно множество е наведена на неговата страница. Проверете ја повторно пред да ги објавите податоците или модел трениран на нив, бидејќи лиценците се менуваат. Некои множества не дозволуваат комерцијална употреба.ргетика, вода и инфраструктура**
-[Low Carbon London](<https://doi.org/10.4121/FBBE775B-48D8-469F-A39B-B64488BFD6FD>), Метеоролошки податоци (Open-Meteo, Copernicus), Јавни пазарни податоци (HUPX, ENTSO-E)
+## 7. Што следува во недела / Next steps for Sunday
 
-**8. Земјоделство и животна средина**
-[PlantDoc](<https://github.com/pratikkayal/PlantDoc-Dataset>), [PlantVillage](<https://data.mendeley.com/datasets/tywbtsjrjv/1>), [EFFIS](<https://forest-fire.emergency.copernicus.eu/applications/data-and-services>), [ESA WorldCover](<https://esa-worldcover.org/en/data-access>), [EuroSAT](<https://github.com/phelber/EuroSAT>), [BigEarthNet](<https://bigearth.net/>), Метеоролошки податоци (Open-Meteo, Copernicus)
-*Од организаторите:* Македонски ASR податоци**📢 Податоци за хакатонот (4/4)**
-
-**🗂️ Податоци од организаторите**
-Пристапот до овие податоци ќе го објавиме дополнително.
-• **Македонски ASR податоци**: Податочно множество за препознавање македонски говор.
-• **Снимки од седниците на Собранието**
-• **Дониран аудио и текст корпус**: Аудио и текст корпус дониран преку [doniraj.vezilka.ai](<https://doniraj.vezilka.ai>).
-• **Скенирана архива на Собранието**: Околу 140.000 PDF-датотеки од 1986 до 2017.
-• **Дониран корпус на ракопис**
-• **Правен корпус**: Закони и прописи на Северна Македонија, како и ЕУ ex-ante и ex-post прописи собрани во парламентарен пилот.
+Финализирање на моделот со додавање на функционалност за живо праќање на сензорски податоци од телефонот за да се симулира вистинската дејност. Разрешување на проблемот со лош text-to-speech нагласок. На долгорочен план би била целта да се интегрира Vezilka LLM-от на местото на тековните модели.

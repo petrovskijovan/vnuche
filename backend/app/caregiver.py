@@ -263,12 +263,13 @@ def document_file(senior_id: str, document_id: str, caregiver_id: str = Depends(
 # ------------------------------------------------------------------ health results (published only)
 
 CAREGIVER_IN_PERSON_MSG = "Резултатот е готов. Лекарот сака лично да го соопшти."
+CAREGIVER_RESULTS = 100  # the page lists every published result; the voice assistant reads only 3
 
 
 @router.get("/caregiver/api/seniors/{senior_id}/health")
 def health(senior_id: str, caregiver_id: str = Depends(require_caregiver)):
-    """What the doctor published, the same records the assistant reads aloud: latest lab panels,
-    findings, current therapy with reminder times, and doctor notes. `in_person_only` records come
+    """What the doctor published: every lab panel and finding (the assistant reads only the 3 newest),
+    current therapy with reminder times, and doctor notes. `in_person_only` records come
     without values (the repo strips them), so the family never learns a result before the patient."""
     _senior(caregiver_id, senior_id)
     repo = get_repo()
@@ -276,8 +277,8 @@ def health(senior_id: str, caregiver_id: str = Depends(require_caregiver)):
     fix = lambda items: [i | {"message": CAREGIVER_IN_PERSON_MSG} if i.get("in_person_only") else i  # noqa: E731
                          for i in items]
     return {
-        "lab_panels": fix(repo.lab_results(senior_id)["panels"]),
-        "findings": fix(repo.findings(senior_id)["findings"]),
+        "lab_panels": fix(repo.lab_results(senior_id, limit=CAREGIVER_RESULTS)["panels"]),
+        "findings": fix(repo.findings(senior_id, limit=CAREGIVER_RESULTS)["findings"]),
         "therapy": repo.therapy(senior_id)["therapy"],
         "medications": [{"name": m["name"], "dose": m["dose"], "purpose": m.get("purpose"), "times": m["times"]}
                         for m in repo.medications(senior_id)],

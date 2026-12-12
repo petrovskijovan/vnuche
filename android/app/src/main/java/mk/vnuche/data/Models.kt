@@ -92,6 +92,14 @@ data class PairResponse(
 @Serializable
 data class TtsRequest(val text: String)
 
+/** One dose taken on any phone of this senior or by voice; [scheduled] is "2026-12-12T08:00". */
+@Serializable
+data class TakenDose(val medication: String, val scheduled: String)
+
+/** Answer of `GET /device/doses`: doses taken in the last 3 days. */
+@Serializable
+data class TakenDoses(val taken: List<TakenDose> = emptyList())
+
 /** Body of `POST /device/doses` ("Го зедов"). */
 @Serializable
 data class DoseReport(val medication: String, val dose: String? = null, val scheduled: String? = null)

@@ -161,7 +161,7 @@ def test_dose_taken_reaches_caregiver(client):
     assert c.post("/device/doses", json=body).status_code == 401
     assert c.post("/device/doses", json=body, headers=auth).json() == {"ok": True, "duplicate": False}
     assert c.post("/device/doses", json=body, headers=auth).json()["duplicate"]  # phone retry
-    repo.confirm_medication(DEMO_SENIOR_ID, "Метформин")  # by voice: no scheduled time
+    repo.record_dose(DEMO_SENIOR_ID, None, "Метформин", None, None, "voice")  # by voice: no scheduled time
 
     d = c.get(url).json()
     assert [x["medication"] for x in d] == ["Метформин", "Амлодипин"]
@@ -176,7 +176,7 @@ def test_voice_dose_without_a_name_does_not_break_the_feed(client):
     # "Го зедов лекот" by voice: the tool records medication=None. One such row used to 500 the list,
     # so the caregiver page stopped showing every dose, also the phone's "Го зедов".
     c, repo = client
-    repo.confirm_medication(DEMO_SENIOR_ID, None)
+    repo.record_dose(DEMO_SENIOR_ID, None, None, None, None, "voice")
     c.post("/device/doses", json={"medication": "Амлодипин", "scheduled": "2026-12-12T08:00"},
            headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"})
     r = c.get(f"/caregiver/api/seniors/{DEMO_SENIOR_ID}/doses")
@@ -184,3 +184,53 @@ def test_voice_dose_without_a_name_does_not_break_the_feed(client):
     d = r.json()
     assert [x["medication"] for x in d] == ["Амлодипин", None]
     assert d[1]["text"].startswith("Вера Стојановска го зеде лекот во ")
+
+
+# ------------------------------------------------------------------ dose sync between phones + voice
+
+
+def test_phones_see_doses_taken_on_another_phone(client):
+    from app.repo import now_local
+    c, repo = client
+    auth = {"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"}
+    assert c.get("/device/doses").status_code == 401
+    assert c.get("/device/doses", headers=auth).json() == {"taken": []}
+    today = now_local().date().isoformat()
+    c.post("/device/doses", json={"medication": "Амлодипин", "scheduled": f"{today}T08:00"}, headers=auth)
+    c.post("/device/doses", json={"medication": "Амлодипин", "scheduled": "2020-01-01T08:00"}, headers=auth)
+    repo.record_dose(DEMO_SENIOR_ID, None, None, None, None, "voice")  # no time: nothing to sync
+    assert c.get("/device/doses", headers=auth).json() == {
+        "taken": [{"medication": "Амлодипин", "scheduled": f"{today}T08:00"}]}
+
+
+def _at(h, m=0):
+    from app.repo import now_local
+    return now_local().replace(hour=h, minute=m, second=0, microsecond=0, tzinfo=None)
+
+
+def test_voice_confirmation_marks_the_due_dose():
+    from app import doses
+    repo = FixtureRepo()  # Амлодипин 08:00, Метформин 20:00
+    r = doses.confirm_by_voice(repo, DEMO_SENIOR_ID, "лекот", now=_at(8, 10))
+    assert r["recorded"] == [{"medication": "Амлодипин", "time": "08:00"}]
+    day = _at(8).date().isoformat()
+    assert doses.taken_recent(repo, DEMO_SENIOR_ID) == [{"medication": "Амлодипин", "scheduled": f"{day}T08:00"}]
+    # Said again: nothing new, the assistant says it is already recorded.
+    r = doses.confirm_by_voice(repo, DEMO_SENIOR_ID, None, now=_at(9))
+    assert r["already_taken"] and len(repo.doses_store) == 1
+
+
+def test_voice_confirmation_by_name_purpose_and_early():
+    from app import doses
+    repo = FixtureRepo()
+    # At 21:00 with nothing taken, no name means the latest dose (20:00 Метформин), not the morning one.
+    assert doses.confirm_by_voice(repo, DEMO_SENIOR_ID, None, now=_at(21))["recorded"] == [
+        {"medication": "Метформин", "time": "20:00"}]
+    repo = FixtureRepo()
+    assert doses.confirm_by_voice(repo, DEMO_SENIOR_ID, "за притисок", now=_at(21))["recorded"] == [
+        {"medication": "Амлодипин", "time": "08:00"}]
+    repo = FixtureRepo()  # up to 2 hours early still counts
+    assert doses.confirm_by_voice(repo, DEMO_SENIOR_ID, "метформинот", now=_at(18, 30))["recorded"][0]["time"] == "20:00"
+    repo = FixtureRepo()  # nothing due at 05:00: kept for the caregiver, without a time
+    r = doses.confirm_by_voice(repo, DEMO_SENIOR_ID, None, now=_at(5))
+    assert r["recorded"] == [] and repo.doses_store[0]["scheduled"] is None

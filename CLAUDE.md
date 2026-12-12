@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/`, `/download`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 78 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/`, `/download`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 83 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Holds only `hackathon-deployment-plan.pdf`. The caregiver page and doctor panel live in the backend (`/caregiver`, `/doctor`). | No code |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
@@ -78,8 +78,13 @@ Read these before larger work:
   there. The doctor can delete any uploaded PDF, published or not.
   Taken doses: the phone's "Го зедов" (`DoseReportWorker`, WorkManager, retries offline) posts
   `/device/doses` (medication, dose, local scheduled time; deduped per scheduled dose); voice
-  confirmations land the same way (a spoken "го зедов лекот" without a name is stored with
-  `medication` null and shown as "лекот"/"Лек"). Stored as `events` kind `med_taken`; the page polls
+  confirmations (tool `confirm_medication_taken`, `app/doses.py`) are pinned to today's scheduled dose:
+  the latest untaken one up to 2 h ahead, by name or purpose ("за притисок"), else every medicine at
+  that time; nothing due means it is stored with no time (medication null when unnamed, shown as
+  "лекот"/"Лек"). Phones sync: `GET /device/doses` lists doses taken in the last 3 days, and
+  `reminders/DoseSync.kt` merges them into `DoseStore` and clears their notifications (on config load,
+  every 30 s in the app, after each voice turn, every 5 min in `TherapyCheckWorker`, and before a dose
+  alarm rings). Stored as `events` kind `med_taken`; the page polls
   `/caregiver/api/seniors/{id}/doses` and shows green "Земен лек" cards + a toast in the feed
   (amber when > 30 min late), plus a "Лекови денес" box above the sensors: one chip per reminder
   time today (taken / late / not confirmed 30+ min after / still to come), matched by medicine name
@@ -88,11 +93,13 @@ Read these before larger work:
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.
 - Homepage `/` (`app/static/home.html`): guides judges to `/download`, `/doctor`, `/caregiver`, `/docs`.
+- The assistant reads only the newest result (user decision, `healthdata.VOICE_RESULTS`): the newest lab
+  panel with values (plus any newer in-person-only panel) and the newest finding; older ones are on `/caregiver`.
 - Medical words (`app/medterms.py`): everyday words and report names/abbreviations (шеќер = Глукоза = GLU,
   лош холестерол = LDL, бубрези = креатинин, штитна = TSH, ...). `app/healthdata.py` uses them for
   `get_lab_results(test)` (matching values, `what_it_is`, the doctor's sentences that mention it; an
-  unknown or general name returns everything whenever the name filter keeps no values, never an empty
-  list; 1–2-letter abbreviations such as K, Na, Fe, TA, SE, Hb match only when capitalized, so Latin "na"/"se"
+  unknown or general name returns the newest panel with values whenever the name filter keeps no values,
+  never an empty list; 1–2-letter abbreviations such as K, Na, Fe, TA, SE, Hb match only when capitalized, so Latin "na"/"se"
   stay ordinary words) and `get_vitals` (latest blood
   pressure, pulse, oxygen + 7-day averages). Grounding accepts the everyday words; ASR gets them as hints.
 - `/pair` is rate limited in memory (5/min per client, 30/min total); fine for one instance only.

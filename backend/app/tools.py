@@ -52,7 +52,7 @@ TOOLS: list[Tool] = [
          _obj({"text": _STR, "when": _STR}, ["text", "when"])),
     # ---- health data (server) ----
     Tool("get_lab_results", "data",
-         "Get the senior's published lab results (blood tests etc.) with values, reference ranges, "
+         "Get the senior's newest published lab result (blood tests etc.) with values, reference ranges, "
          "range flags, the doctor's status and note. `test` narrows to one test, in the senior's own words "
          "or the report's ('шеќер', 'холестерол', 'бубрези', 'штитна', 'HbA1c'), or null for all. "
          "With `test` it also returns what the test is (`what_it_is`) and the doctor's sentences about it.",
@@ -62,7 +62,8 @@ TOOLS: list[Tool] = [
          "blood-pressure cuff, with 7-day averages. Use for 'колку ми е притисокот', 'пулсот', 'кислородот'.",
          _obj({}, [])),
     Tool("get_latest_findings", "data",
-         "Get published specialist findings (ultrasound, X-ray, ECG...) with the doctor's status and note.",
+         "Get the newest published specialist finding (ultrasound, X-ray, ECG...) with the doctor's status "
+         "and note.",
          _obj({"kind": _OPT_STR}, ["kind"])),
     Tool("get_therapy", "data",
          "Get the published therapy: which medicines, dose and when to take them.",
@@ -75,7 +76,10 @@ TOOLS: list[Tool] = [
          "or after refusing a diagnosis or therapy-change question and the senior accepts the offer.",
          _obj({"reason": _STR}, ["reason"])),
     Tool("confirm_medication_taken", "data",
-         "Record that the senior took their medicine. `medication` is the name if said, else null.",
+         "Record that the senior took their medicine ('го зедов лекот', 'ги испив таблетите', 'го зедов "
+         "амлодипинот'). It marks today's scheduled dose as taken on every phone and for the family. "
+         "`medication` is the name or purpose if said ('амлодипин', 'за притисок'), else null. The result "
+         "lists which medicines and times were recorded, or `already_taken` when they were confirmed before.",
          _obj({"medication": _OPT_STR}, ["medication"])),
     # ---- public information from the internet (server; no health data leaves) ----
     Tool("get_weather", "info",

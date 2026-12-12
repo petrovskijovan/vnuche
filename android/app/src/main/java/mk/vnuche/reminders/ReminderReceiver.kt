@@ -5,7 +5,13 @@ import android.content.Context
 import android.content.Intent
 import mk.vnuche.container
 import mk.vnuche.data.DoseSlot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDateTime
+
+private const val SYNC_TIMEOUT_MS = 4_000L
 
 /** Handles the dose alarm, the repeat/snooze follow-ups and the two notification actions. */
 class ReminderReceiver : BroadcastReceiver() {
@@ -14,7 +20,19 @@ class ReminderReceiver : BroadcastReceiver() {
             ?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
         val medName = intent.getStringExtra(ReminderScheduler.EXTRA_MED)
         when (intent.action) {
-            ReminderScheduler.ACTION_DUE -> onDue(context, at)
+            ReminderScheduler.ACTION_DUE -> {
+                // A dose already confirmed on the senior's other phone (or by voice) must not ring
+                // here: pull first, briefly; offline or slow, remind with what the phone knows.
+                val result = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        withTimeoutOrNull(SYNC_TIMEOUT_MS) { DoseSync.pullQuietly(context) }
+                        onDue(context, at)
+                    } finally {
+                        result.finish()
+                    }
+                }
+            }
             ReminderScheduler.ACTION_FOLLOW_UP -> if (at != null && medName != null) {
                 onFollowUp(context, at, medName, intent.getBooleanExtra(ReminderScheduler.EXTRA_REPEAT, false))
             }
@@ -49,6 +67,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private fun onFollowUp(context: Context, at: LocalDateTime, medName: String, isRepeat: Boolean) {
+        context.container.doses.refresh() // the 5-min sync may have marked it taken meanwhile
         // Skipped when taken meanwhile or when the doctor removed the medicine/time.
         val slot = ReminderScheduler.slotsAt(context, at, medName).firstOrNull() ?: return
         ReminderNotifications.show(context, slot)

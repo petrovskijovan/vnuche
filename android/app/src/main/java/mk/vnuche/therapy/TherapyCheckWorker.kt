@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import mk.vnuche.container
 import mk.vnuche.data.ApiException
+import mk.vnuche.reminders.DoseSync
 import mk.vnuche.reminders.ReminderScheduler
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -18,8 +19,8 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Checks the backend for therapy the doctor added, also while the app is closed.
  *
- * Every [INTERVAL_MINUTES] it loads /device/config, re-arms the dose reminders with the fresh list
- * and, when a medicine appears that the phone has not seen before, posts "Нова терапија од лекарот".
+ * Every [INTERVAL_MINUTES] it loads /device/config, re-arms the dose reminders with the fresh list,
+ * pulls the doses taken on the senior's other phones ([DoseSync]) and, when a medicine appears that the phone has not seen before, posts "Нова терапија од лекарот".
  *
  * PeriodicWorkRequest cannot run more often than every 15 minutes, so each run enqueues the next
  * one-time run (APPEND_OR_REPLACE on one unique name). Every run returns success, because a failed
@@ -50,6 +51,7 @@ class TherapyCheckWorker(context: Context, params: WorkerParameters) : Coroutine
     private suspend fun check(context: Context) {
         val meds = context.container.api.deviceConfig().medications
         ReminderScheduler.reschedule(context, meds)
+        DoseSync.pull(context) // doses taken on the senior's other phone or by voice stop reminding here
         val added = TherapyStore.takeNew(context, meds)
         if (added.isNotEmpty()) TherapyNotifications.show(context, added)
     }

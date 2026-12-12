@@ -35,6 +35,7 @@ import mk.vnuche.data.Medication
 import mk.vnuche.data.PhoneContacts
 import mk.vnuche.data.VoiceAction
 import mk.vnuche.reminders.DoseReportWorker
+import mk.vnuche.reminders.DoseSync
 import mk.vnuche.reminders.ReminderScheduler
 import mk.vnuche.util.Translit
 import mk.vnuche.data.VoiceResponse
@@ -135,7 +136,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     init {
         if (c.prefs.isPaired) loadConfig()
         viewModelScope.launch { c.doses.taken.collect { refreshDoses() } }
-        viewModelScope.launch { while (true) { delay(30_000); refreshDoses() } }
+        viewModelScope.launch {
+            while (true) {
+                delay(30_000)
+                // Doses confirmed on the senior's other phone or by voice; the store update refreshes the UI.
+                if (c.prefs.isPaired) DoseSync.pullQuietly(ctx)
+                refreshDoses()
+            }
+        }
         // The chat closes itself after a quiet minute: nothing recorded, thought about or read aloud.
         viewModelScope.launch {
             ui.map { it.screen == Screen.CHAT && it.phase == Phase.IDLE && it.countdown == null }
@@ -219,6 +227,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             (cfg.senior.settings["tts_rate"] as? JsonPrimitive)?.floatOrNull?.let { c.speaker.rate = it }
             medications = cfg.medications
             ReminderScheduler.reschedule(ctx, cfg.medications)
+            DoseSync.pullQuietly(ctx)
             refreshDoses()
             _ui.update {
                 it.copy(addressAs = cfg.senior.addressAs, contacts = cfg.contacts)
@@ -299,6 +308,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (resp.transcript.isNotBlank()) {
                 addMessage(ChatMessage(nextMessageId++, fromUser = true, text = resp.transcript, voiceSeconds = wavSeconds(wav)))
             }
+            // "Го зедов лекот" is recorded on the server: mark it here at once, not at the next poll.
+            viewModelScope.launch { DoseSync.pullQuietly(ctx) }
             handle(resp)
         }
     }

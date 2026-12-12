@@ -97,7 +97,7 @@ class FixtureRepo:
     def medications(self, senior_id):
         return _FIX["medications"]
 
-    def lab_results(self, senior_id, test=None):
+    def lab_results(self, senior_id, test=None, limit=3):
         panels = []
         for p in _FIX["panels"]:
             p = _strip_in_person(p, ("title", "sampled_at", "doctor"))
@@ -105,12 +105,12 @@ class FixtureRepo:
                 vals = [v for v in p["values"] if test.lower()[:5] in v["test_name"].lower()]
                 p = {**p, "values": vals}
             panels.append(p)
-        return {"panels": panels}
+        return {"panels": panels[:limit]}
 
-    def findings(self, senior_id, kind=None):
+    def findings(self, senior_id, kind=None, limit=3):
         items = [_strip_in_person(f, ("kind", "performed_at", "doctor")) for f in _FIX["findings"]
                  if not kind or kind.lower()[:4] in f["kind"].lower()]
-        return {"findings": items}
+        return {"findings": items[:limit]}
 
     def therapy(self, senior_id):
         return {"therapy": _FIX["therapy"]}
@@ -121,10 +121,6 @@ class FixtureRepo:
     def add_callback(self, senior_id, reason):
         self.callbacks.append({"reason": reason})
         return {"ok": True, "message": "Барањето е испратено. Од ординацијата ќе Ве повикаат."}
-
-    def confirm_medication(self, senior_id, medication):
-        self.record_dose(senior_id, None, medication, None, None, "voice")
-        return {"ok": True}
 
     def record_dose(self, senior_id, device_id, medication, dose, scheduled, source):
         """A taken dose for the caregiver feed. None when this scheduled dose was already recorded."""
@@ -271,12 +267,12 @@ class PgRepo:
             r["times"] = [t.strftime("%H:%M") for t in r["times"] or []]
         return rows
 
-    def lab_results(self, senior_id, test=None):
+    def lab_results(self, senior_id, test=None, limit=3):
         panels = self._all(
             "select p.id, p.title, p.sampled_at, d.display_name as doctor, p.status, p.note, p.in_person_only "
             "from lab_panels p join doctors d on d.id = p.doctor_id "
             "where p.senior_id = %s and p.published_at is not null "
-            "order by p.sampled_at desc limit 3", senior_id)
+            "order by p.sampled_at desc, p.published_at desc limit %s", senior_id, limit)
         out = []
         for p in panels:
             pid = p.pop("id")
@@ -289,13 +285,13 @@ class PgRepo:
             out.append(_strip_in_person(p, ("title", "sampled_at", "doctor")))
         return {"panels": out}
 
-    def findings(self, senior_id, kind=None):
+    def findings(self, senior_id, kind=None, limit=3):
         rows = self._all(
             "select f.kind, f.performed_at, d.display_name as doctor, f.summary, f.status, f.note, f.in_person_only "
             "from findings f join doctors d on d.id = f.doctor_id "
             "where f.senior_id = %s and f.published_at is not null "
             "and (%s::text is null or f.kind ilike '%%' || %s || '%%') "
-            "order by f.performed_at desc limit 3", senior_id, kind, kind)
+            "order by f.performed_at desc, f.published_at desc limit %s", senior_id, kind, kind, limit)
         return {"findings": [_strip_in_person(r, ("kind", "performed_at", "doctor")) for r in rows]}
 
     def therapy(self, senior_id):
@@ -312,10 +308,6 @@ class PgRepo:
     def add_callback(self, senior_id, reason):
         self._exec("insert into callback_requests (senior_id, reason) values (%s, %s)", senior_id, reason)
         return {"ok": True, "message": "Барањето е испратено. Од ординацијата ќе Ве повикаат."}
-
-    def confirm_medication(self, senior_id, medication):
-        self.record_dose(senior_id, None, medication, None, None, "voice")
-        return {"ok": True}
 
     def record_dose(self, senior_id, device_id, medication, dose, scheduled, source):
         """A taken dose, stored as an `events` row of kind med_taken (the caregiver feed reads these).
@@ -477,15 +469,19 @@ def get_repo():
     return _repo
 
 
-def now_local_str() -> str:
-    """Local time in Macedonian words for the LLM context, e.g. "сабота, 12 декември 2026, 19:38"."""
-    # Europe/Skopje; zoneinfo needs tzdata on Windows, so fall back to UTC+1.
+def now_local() -> datetime:
+    """Now in Europe/Skopje; zoneinfo needs tzdata on Windows, so fall back to UTC+1."""
     try:
         from zoneinfo import ZoneInfo
-        now = datetime.now(ZoneInfo("Europe/Skopje"))
+        return datetime.now(ZoneInfo("Europe/Skopje"))
     except Exception:
         from datetime import timedelta
-        now = datetime.now(timezone(timedelta(hours=1)))
+        return datetime.now(timezone(timedelta(hours=1)))
+
+
+def now_local_str() -> str:
+    """Local time in Macedonian words for the LLM context, e.g. "сабота, 12 декември 2026, 19:38"."""
+    now = now_local()
     days = ["понеделник", "вторник", "среда", "четврток", "петок", "сабота", "недела"]
     months = ["јануари", "февруари", "март", "април", "мај", "јуни", "јули", "август",
               "септември", "октомври", "ноември", "декември"]

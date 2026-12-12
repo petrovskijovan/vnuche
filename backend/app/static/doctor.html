@@ -211,7 +211,6 @@
         <div><button class="btn ghost small" type="button" data-f="addRow">+ Ред</button></div>
         <div class="status" data-f="statusLab"></div>
         <label>Белешка за пациентот (едноставен јазик)<textarea name="note" required placeholder="Шеќерот е малку покачен..."></textarea></label>
-        <label class="check"><input type="checkbox" name="in_person_only"> Само лично (пациентот не ги слуша вредностите)</label>
         <label class="file"><span class="btn ghost small">📄 Прикачи PDF (по избор)</span><input type="file" name="pdf" accept="application/pdf"><span>нема избрано</span></label>
         <div><button class="btn" type="submit">Зачувај нацрт</button></div>
       </form>
@@ -226,7 +225,6 @@
         <label>Наод<textarea name="summary" required></textarea></label>
         <div class="status" data-f="statusFinding"></div>
         <label>Белешка за пациентот<textarea name="note" required></textarea></label>
-        <label class="check"><input type="checkbox" name="in_person_only"> Само лично</label>
         <label class="file"><span class="btn ghost small">📄 Прикачи PDF (по избор)</span><input type="file" name="pdf" accept="application/pdf"><span>нема избрано</span></label>
         <div><button class="btn" type="submit">Зачувај нацрт</button></div>
       </form>
@@ -429,7 +427,7 @@ async function openPatient(id) {
                ref_low: o.ref_low === "" ? null : Number(o.ref_low), ref_high: o.ref_high === "" ? null : Number(o.ref_high) };
     });
     const body = { title: fm.title.value, sampled_at: fm.sampled_at.value, status: fm.status.value,
-                   note: fm.note.value, in_person_only: fm.in_person_only.checked, values };
+                   note: fm.note.value, in_person_only: false, values };
     try {
       const r = await api(`/patients/${id}/labs`, { method: "POST", body: JSON.stringify(body) });
       await uploadPdf(id, fm.pdf.files[0], { lab_panel_id: r.id });
@@ -439,7 +437,7 @@ async function openPatient(id) {
   root.querySelector('[data-form="finding"]').addEventListener("submit", async e => {
     e.preventDefault(); const fm = e.target;
     const body = { kind: fm.kind.value, performed_at: fm.performed_at.value, summary: fm.summary.value,
-                   status: fm.status.value, note: fm.note.value, in_person_only: fm.in_person_only.checked };
+                   status: fm.status.value, note: fm.note.value, in_person_only: false };
     try {
       const r = await api(`/patients/${id}/findings`, { method: "POST", body: JSON.stringify(body) });
       await uploadPdf(id, fm.pdf.files[0], { finding_id: r.id });
@@ -460,7 +458,7 @@ async function openPatient(id) {
       <div class="top"><b>${title}</b>
         ${r.status ? `<span class="badge ${esc(r.status)}">${STATUS[r.status] || ""}</span>` : ""}
         <span class="badge ${r.published_at ? "pub" : "draft"}">${r.published_at ? "Објавено" : "Нацрт"}</span></div>
-      <div class="muted">${date}${r.in_person_only ? " · само лично" : ""}</div>
+      <div class="muted">${date}</div>
       ${body}${docs || ""}
       ${r.published_at ? "" : `<div class="actions">
         <button class="btn small" data-pub="${kind}/${esc(r.id)}">Објави на пациентот</button>
