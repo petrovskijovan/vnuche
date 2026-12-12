@@ -34,7 +34,7 @@ class Settings:
     doctor_id: str = os.getenv("DOCTOR_ID", "00000000-0000-0000-0000-0000000000d1")
     doctor_session_secret: str = os.getenv("DOCTOR_SESSION_SECRET", "")
     # Opening /doctor signs in the demo doctor until the browser logs out. Turn off with real data.
-    doctor_auto_login: bool = os.getenv("DOCTOR_AUTO_LOGIN", "1") == "1"
+    doctor_auto_login: bool = os.getenv("DOCTOR_AUTO_LOGIN", "1").strip().lower() in ("1", "true", "yes", "on")
 
     # Caregiver page at /caregiver (demo login, like the doctor panel): one password for the demo
     # caregiver (CAREGIVER_ID, created by scripts.seed_demo). Sessions use DOCTOR_SESSION_SECRET.
