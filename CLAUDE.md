@@ -11,6 +11,8 @@ Read these before larger work:
   with a 3-day schedule and roles.
 - `propsals/vnuche-zdravje-proposal.md`: the pitch (the folder name is misspelled on disk; keep it).
 - `hackathon-deployment-plan.pdf`: how judges will see it (live phone, video, emulator link, APK).
+- `sensors-plan.md`: vital-sign sensors (fake Health Connect feed, non-LLM time-series model,
+  caregiver alerts). Plan only; its section 9 lists open questions for the user.
 
 ## Layout
 

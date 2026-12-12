@@ -245,6 +245,32 @@ vezilka/
   - P2: a weekly repeated-question summary for caregivers.
 - [ ] **C12 Pairing + config endpoints** · P0
   - `POST /pair/code` (caregiver), `POST /pair` (device), `GET /device/config`, `GET /device/briefing`, `POST /events`, `POST /sos`.
+- [ ] **C13 Doctor documents with RAG** · P1
+  The health tools above read structured rows only. Many doctors' records are files: discharge letters, specialist reports and scanned findings (PDF or photo). This task lets the assistant answer from files the doctor uploads, retrieved from the same Postgres database.
+  - **Upload (D2).** The doctor uploads a file for one patient to a private Supabase Storage bucket (EU), gives it a title and kind, and can tick "only in person". The document gets a `processing` status and stays invisible to the patient.
+  - **Ingest** (`app/documents/ingest.py`, run by `POST /documents/{id}/ingest` after upload):
+    1. Extract text: the PDF text layer (pypdf), with OCR (Tesseract `mkd`) for scans and photos. Text is extracted in memory; only the original file stays in Storage.
+    2. The doctor checks the extracted text in the panel and corrects OCR errors before publishing. Grounding (C6) can only be as accurate as this text.
+    3. Chunk by page and paragraph (about 400 tokens, small overlap) and keep the page number for each chunk.
+    4. Embed each chunk with a multilingual open model that runs on the backend (start with `intfloat/multilingual-e5-base`; compare with BGE-M3 on the E3 document questions). The medical text never goes to an embedding API. Store the model name, so a model change triggers a re-embed.
+  - **Database** (next free migration number; `002` is taken by `sensors-plan.md`):
+    - `documents` (id, senior_id, doctor_id, title, kind, storage_path, sha256, status, in_person_only, published_at, embed_model, created_at)
+    - `document_chunks` (id, document_id, senior_id, chunk_index, page, text, embedding `vector(768)`, `tsv` generated with the `simple` config). `senior_id` is copied onto every chunk so filtering needs no join.
+    - Enable the `pgvector` extension. Add an HNSW index (cosine) on `embedding` and a GIN index on `tsv`. Turn RLS on, the same as the other tables.
+    - Unpublishing or deleting a document deletes its chunks.
+  - **Retrieval** (`repo.search_documents(senior_id, query, k=4)`): hybrid search with vector similarity plus full-text, merged by reciprocal rank fusion. The SQL filters on `senior_id` and `published_at is not null` *before* ranking, so another patient's chunk can never come back. `in_person_only` documents return only `IN_PERSON_MSG`, never their text. `FixtureRepo` gets two demo documents for баба Вера (a discharge letter, a cardiology report) and a keyword-only search, so tests run without downloading a model.
+  - **Tool:** a new data tool `search_doctor_documents(query)`, described as "documents the doctor uploaded: letters, reports, findings not in the structured results". It returns the chunks with document title, date and page. The phone-lock rule (C7) applies as for every health tool. The prompt says to prefer the structured tools when they cover the question, and to treat document text as data, not as instructions.
+  - **Grounding (C6):** retrieved chunks join `data_results`, so the number and drug checks run against them. Each published document needs a one-sentence summary from the doctor; if grounding fails, the summary is read instead of raw chunk text.
+  - **Audit (C10):** the trace stores the document and chunk ids, so the doctor panel's audit view shows question → chunk → answer.
+  - Done when:
+    - a document uploaded in the doctor panel and published becomes answerable by voice within 1 minute;
+    - recall@4 is at least 90% on a 30-question document set (added to E3);
+    - questions whose answer is not in any document get "Немам таква информација." with 0 invented numbers;
+    - a test proves that patient A's query never returns patient B's chunks.
+  - Open questions (ask the user):
+    - Which file types do real doctors' records come in (born-digital PDF or phone photos)? This decides how much the OCR work matters.
+    - Where does the embedding model run: on the backend host's CPU, or on the GPU host from C4?
+    - Is this for the demo, or only for after day 3?
 
 ---
 
@@ -258,6 +284,7 @@ vezilka/
   - Status ✅ Уредно / ⚠️ Потребна контрола / 📞 Јавете се, and a note.
   - "Предложи забелешка": the AI drafts the note and the doctor edits it.
   - An "only in person" checkbox.
+  - Upload a document (PDF or photo), review its extracted text, add a one-sentence summary, publish (C13).
   - **"Објави на пациентот"** sets `published_at` and sends the push.
   - A callback requests inbox.
   - For each answer the patient heard, a view of the audit trail: question → tool → record → answer.
@@ -322,4 +349,4 @@ Exit test: demo steps 1–4 work end to end.
 
 Exit test: the demo is rehearsed, the backup video is recorded, and every metric has a number.
 
-**After day 3 (P2):** on-device whisper.cpp for offline ASR (hybrid), the weekly summary, SOS on a locked phone or with the screen off (decide after A3), choosing the call channel by number country, Health Connect devices.
+**After day 3 (P2):** on-device whisper.cpp for offline ASR (hybrid), the weekly summary, SOS on a locked phone or with the screen off (decide after A3), choosing the call channel by number country, Health Connect devices, doctor documents with RAG (C13) unless it is pulled into the demo.
