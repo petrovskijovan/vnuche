@@ -1,8 +1,13 @@
 """One voice turn: transcript -> emergency check -> LLM with closed tools -> grounding -> answer.
 
 Returns what the phone needs:
-  {"transcript", "say", "action", "expects_reply", "trace"}
+  {"transcript", "say", "action", "expects_reply", "health", "trace"}
   action is None, or {"type": <phone tool | "emergency">, "args": {...}}
+  health is True when the answer came from health data; the phone marks that chat message, and later
+  turns drop it from the history while the phone is locked.
+
+Conversation memory: the phone sends the current chat (`history`, cleared when the chat ends), so
+"јави му се" after talking about Марко means Марко. Nothing of it is stored on the server.
 """
 
 import json
@@ -11,6 +16,7 @@ import re
 import time
 
 from app import grounding, healthdata, info
+from app.mktext import to_macedonian
 from app.config import settings
 from app.llm import get_provider
 from app.llm.base import ToolCall, ToolOutcome
@@ -24,6 +30,43 @@ log = logging.getLogger("vnuche.pipeline")
 SAY_LOCKED = "Отклучете го телефонот и прашајте ме пак."
 SAY_NOT_UNDERSTOOD = "Не Ве разбрав добро. Повторете, Ве молам."
 SAY_ERROR = "Нешто не работи во моментов. Обидете се пак за малку."
+
+# Phone action arguments the senior hears or sends: written in Macedonian Cyrillic.
+_TEXT_ARGS = {"nickname", "message", "text", "from_nickname", "reason"}
+
+MAX_HISTORY = 12      # chat messages kept as context (about 6 exchanges)
+MAX_HISTORY_TEXT = 400
+
+
+def clean_history(raw, device_unlocked: bool) -> list[dict]:
+    """The phone's chat, made safe and valid for the LLM: user/assistant text only, health answers
+    dropped while locked, the last MAX_HISTORY messages, roles alternating and starting with "user"."""
+    if not isinstance(raw, list):
+        return []
+    items = []
+    for m in raw:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
+            continue
+        text = m.get("text")
+        if not isinstance(text, str) or not (text := text.strip()[:MAX_HISTORY_TEXT]):
+            continue
+        health = bool(m.get("health"))
+        if health and not device_unlocked:
+            continue  # the lock screen must not leak earlier health answers
+        items.append({"role": m["role"], "text": text, "health": health})
+    items = items[-MAX_HISTORY:]
+    merged: list[dict] = []
+    for m in items:
+        if merged and merged[-1]["role"] == m["role"]:
+            merged[-1] = {**merged[-1], "text": merged[-1]["text"] + " " + m["text"],
+                          "health": merged[-1]["health"] or m["health"]}
+        else:
+            merged.append(dict(m))
+    while merged and merged[0]["role"] != "user":
+        merged.pop(0)
+    while merged and merged[-1]["role"] != "assistant":  # the current turn is the next user message
+        merged.pop()
+    return merged
 
 
 def _run_data_tool(repo, senior_id: str, call: ToolCall):
@@ -47,10 +90,15 @@ def _run_data_tool(repo, senior_id: str, call: ToolCall):
 
 
 def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocked: bool,
-                provider_name: str | None = None, phone_contacts: list[str] | None = None) -> dict:
-    """`phone_contacts`: names of address-book tiles on the phone's screen; this turn only, not stored."""
+                provider_name: str | None = None, phone_contacts: list[str] | None = None,
+                history: list | None = None) -> dict:
+    """`phone_contacts`: names of address-book tiles on the phone's screen; this turn only, not stored.
+    `history`: the current chat from the phone, [{"role", "text", "health"}], oldest first."""
     t0 = time.perf_counter()
+    transcript = to_macedonian(transcript)  # the chat shows and the model reads Macedonian Cyrillic only
     trace: dict = {"transcript": transcript}
+    history = clean_history(history, device_unlocked)
+    trace["history_messages"] = len(history)  # count only: the audit log does not keep the chat
 
     # 1. Deterministic emergency detection, before any model.
     if em := detect_emergency(transcript):
@@ -67,6 +115,7 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
            "city": home_city}
 
     data_results: list = []
+    info_results: list = []
     state = {"locked": False}
 
     def execute(call: ToolCall) -> ToolOutcome:
@@ -79,6 +128,7 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
             city = call.args.get("city") or home_city
             res = info.weather(city, call.args.get("day")) if call.name == "get_weather" \
                 else info.news(call.args.get("topic"))
+            info_results.append(res)
             return ToolOutcome(result=res)
         if not device_unlocked and call.name != "confirm_medication_taken":
             state["locked"] = True
@@ -90,7 +140,8 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
     # 2. LLM with the closed tool set.
     try:
         provider = get_provider(provider_name)
-        run = provider.run(SYSTEM_PROMPT, user_turn(transcript, ctx), TOOLS, execute)
+        run = provider.run(SYSTEM_PROMPT, user_turn(transcript, ctx), TOOLS, execute,
+                           history=[{"role": h["role"], "text": h["text"]} for h in history])
     except Exception as e:  # network, provider outage, bad config
         log.exception("llm failed")
         trace["error"] = repr(e)
@@ -103,32 +154,40 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
         return _finish(repo, senior_id, device_id, trace, t0, say=SAY_LOCKED)
 
     if run.stopped_on:
+        args = {k: to_macedonian(v) if isinstance(v, str) and k in _TEXT_ARGS else v
+                for k, v in run.stopped_on.args.items()}
         return _finish(repo, senior_id, device_id, trace, t0, say="",
-                       action={"type": run.stopped_on.name, "args": run.stopped_on.args})
+                       action={"type": run.stopped_on.name, "args": args})
 
     if run.refused or not run.text:
         trace["refused"] = run.refused
         return _finish(repo, senior_id, device_id, trace, t0, say=SAY_NOT_UNDERSTOOD, expects_reply=True)
 
     say = re.sub(r"[*_#`]+", "", run.text).strip()  # read aloud: markdown marks would be spoken
-    # 3. Grounding: only when health data was used.
-    if data_results:
-        g = grounding.check(say, data_results, extra_allowed=ctx["local_time"])
-        trace["grounding"] = {"ok": g.ok, "reason": g.reason}
+    # 3. Grounding: when health data was used this turn, or when the answer may repeat an earlier
+    # health answer from the chat ("а колку беше шеќерот?"): then every number must come from the chat.
+    health_in_history = any(h["health"] for h in history)
+    from_history = not data_results and health_in_history and not run.calls
+    if data_results or from_history:
+        sources = data_results or [{"chat": [h["text"] for h in history]}] + info_results
+        g = grounding.check(say, sources, extra_allowed=f'{ctx["local_time"]} {transcript}')
+        trace["grounding"] = {"ok": g.ok, "reason": g.reason, "from_history": from_history}
         if not g.ok:
             trace["discarded_answer"] = say
             say = g.fallback_text
 
-    return _finish(repo, senior_id, device_id, trace, t0, say=say)
+    return _finish(repo, senior_id, device_id, trace, t0, say=to_macedonian(say),
+                   health=bool(data_results) or from_history)
 
 
-def _finish(repo, senior_id, device_id, trace, t0, say: str, action=None, expects_reply=False) -> dict:
+def _finish(repo, senior_id, device_id, trace, t0, say: str, action=None, expects_reply=False,
+            health=False) -> dict:
     trace["say"] = say
     trace["action"] = action
     trace["ms"] = round((time.perf_counter() - t0) * 1000)
     _audit(repo, senior_id, device_id, trace)
     return {"transcript": trace["transcript"], "say": say, "action": action,
-            "expects_reply": expects_reply, "trace": trace}
+            "expects_reply": expects_reply, "health": health, "trace": trace}
 
 
 def _fernet():

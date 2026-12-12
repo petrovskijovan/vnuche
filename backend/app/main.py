@@ -52,8 +52,10 @@ def voice(
     audio: UploadFile | None = File(None),
 ):
     """One voice turn. Send `audio` (WAV/Opus/M4A) or, for testing, `text`.
-    `context` JSON: {"device_unlocked": bool, "phone_contacts": [str]}. `phone_contacts` are the names
-    of the address-book tiles on the phone's screen; used for this turn only, never stored."""
+    `context` JSON: {"device_unlocked": bool, "phone_contacts": [str], "history": [...]}.
+    `phone_contacts` are the names of the address-book tiles on the phone's screen; `history` is the
+    current chat ([{"role": "user"|"assistant", "text": str, "health": bool}], oldest first). Both are
+    used for this turn only, never stored."""
     try:
         ctx = json.loads(context)
     except json.JSONDecodeError:
@@ -83,7 +85,7 @@ def voice(
 
     result = pipeline.handle_turn(repo, senior_id, device.get("device_id"), transcript,
                                   device_unlocked=bool(ctx.get("device_unlocked", False)),
-                                  phone_contacts=phone_contacts)
+                                  phone_contacts=phone_contacts, history=ctx.get("history"))
     result.pop("trace", None)  # the trace goes to the encrypted audit log, not to the phone
     return result
 

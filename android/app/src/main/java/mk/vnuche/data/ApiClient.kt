@@ -6,6 +6,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
@@ -50,17 +51,20 @@ class ApiClient(
     /**
      * [phoneContacts]: display names of the address-book tiles shown on screen ("Често"), so ASR and
      * the LLM know them. Names only, never numbers; the backend uses them for this turn and stores nothing.
+     * [history]: the current chat, oldest first, so "јави му се" knows who; also used for this turn only.
      */
     suspend fun voice(
         wav: ByteArray?,
         text: String?,
         deviceUnlocked: Boolean,
         phoneContacts: List<String> = emptyList(),
+        history: List<HistoryItem> = emptyList(),
     ): VoiceResponse =
         withContext(Dispatchers.IO) {
             val context = buildJsonObject {
                 put("device_unlocked", deviceUnlocked)
                 putJsonArray("phone_contacts") { phoneContacts.forEach { add(it) } }
+                put("history", json.encodeToJsonElement(history))
             }
             val form = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("context", context.toString())
@@ -92,7 +96,6 @@ class ApiClient(
     suspend fun reportDose(medication: String, dose: String?, scheduled: String?): Unit = withContext(Dispatchers.IO) {
         val body = json.encodeToString(DoseReport(medication, dose, scheduled)).toRequestBody("application/json".toMediaType())
         execute(authed(Request.Builder().url("$baseUrl/device/doses").post(body)).build())
-        Unit
     }
 
     suspend fun pair(code: String, fcmToken: String? = null): PairResponse = withContext(Dispatchers.IO) {

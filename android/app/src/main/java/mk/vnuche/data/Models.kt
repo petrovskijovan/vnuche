@@ -23,7 +23,13 @@ data class VoiceResponse(
     val say: String = "",
     val action: VoiceAction? = null,
     @SerialName("expects_reply") val expectsReply: Boolean = false,
+    /** The answer came from health data: kept out of the history while the phone is locked. */
+    val health: Boolean = false,
 )
+
+/** One earlier message of the current chat, sent with each turn so the assistant remembers it. */
+@Serializable
+data class HistoryItem(val role: String, val text: String, val health: Boolean = false)
 
 @Serializable
 data class Contact(

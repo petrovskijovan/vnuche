@@ -21,12 +21,15 @@ class VezilkaProvider:
         headers = {"Authorization": f"Bearer {settings.vezilka_api_key}"} if settings.vezilka_api_key else {}
         self.http = httpx.Client(base_url=settings.vezilka_base_url, headers=headers, timeout=30.0)
 
-    def run(self, system: str, user: str, tools: list[Tool], execute: Executor) -> RunResult:
+    def run(self, system: str, user: str, tools: list[Tool], execute: Executor,
+            history: list[dict] | None = None) -> RunResult:
         api_tools = [
             {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}
             for t in tools
         ]
-        messages: list = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        messages: list = [{"role": "system", "content": system}]
+        messages += [{"role": h["role"], "content": h["text"]} for h in history or []]
+        messages.append({"role": "user", "content": user})
         result = RunResult(provider=self.name)
 
         for _ in range(MAX_STEPS):

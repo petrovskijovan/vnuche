@@ -14,14 +14,16 @@ class ClaudeProvider:
         # Credentials: ANTHROPIC_API_KEY or an `ant auth login` profile.
         self.client = anthropic.Anthropic(timeout=20.0, max_retries=1)
 
-    def run(self, system: str, user: str, tools: list[Tool], execute: Executor) -> RunResult:
+    def run(self, system: str, user: str, tools: list[Tool], execute: Executor,
+            history: list[dict] | None = None) -> RunResult:
         api_tools = [
             {"name": t.name, "description": t.description, "input_schema": t.parameters, "strict": True}
             for t in tools
         ]
         # Cache the stable prefix: render order is tools -> system, so a breakpoint on system covers both.
         system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
-        messages: list = [{"role": "user", "content": user}]
+        messages: list = [{"role": h["role"], "content": h["text"]} for h in history or []]
+        messages.append({"role": "user", "content": user})
         result = RunResult(provider=self.name)
 
         for _ in range(MAX_STEPS):

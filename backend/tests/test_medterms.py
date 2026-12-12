@@ -67,7 +67,7 @@ class _Fake:
     def __init__(self, calls, text=""):
         self.calls, self.text = calls, text
 
-    def run(self, system, user, tools, execute):
+    def run(self, system, user, tools, execute, history=None):
         r = RunResult(provider=self.name)
         for name, args in self.calls:
             c = ToolCall(name, args)

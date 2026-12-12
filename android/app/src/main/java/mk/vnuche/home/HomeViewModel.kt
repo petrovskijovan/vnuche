@@ -28,6 +28,7 @@ import mk.vnuche.BuildConfig
 import mk.vnuche.container
 import mk.vnuche.data.Contact
 import mk.vnuche.data.DoseSlot
+import mk.vnuche.data.HistoryItem
 import mk.vnuche.data.Doses
 import mk.vnuche.data.Medication
 import mk.vnuche.data.PhoneContacts
@@ -61,6 +62,8 @@ data class ChatMessage(
     /** Length of the spoken message, for "Вие · гласовна 0:04". */
     val voiceSeconds: Int? = null,
     val action: ChatAction? = null,
+    /** An answer from health data; not sent back as context while the phone is locked. */
+    val health: Boolean = false,
 )
 
 data class Countdown(val label: String, val secondsLeft: Int, val isSos: Boolean)
@@ -96,11 +99,11 @@ data class HomeUi(
 
 /** A question the phone asked and is waiting on a yes/no answer for. */
 private sealed interface Pending {
-    /** Several contacts match; asking about [options].first(). [sms] set: a message to send, not a call. */
+    /**
+     * Asking "Мислите на [options].first()?". [sms] set: the message, already read back in the same
+     * question, is sent on a spoken "да" without asking for it again (SMS is voice only, no button).
+     */
     data class ChooseContact(val options: List<Contact>, val sms: String? = null) : Pending
-
-    /** The message was read back; sent only on a spoken "да" (SMS is voice only, no button). */
-    data class ConfirmSms(val contact: Contact, val text: String) : Pending
 }
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -273,7 +276,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             setPhase(Phase.THINKING)
             val resp = try {
                 // Latin names go in Cyrillic: the senior speaks Macedonian and the model answers in Cyrillic.
-                c.api.voice(wav, null, deviceUnlocked(), _ui.value.frequent.map { Translit.toCyrillic(it.displayName) })
+                c.api.voice(
+                    wav, null, deviceUnlocked(), _ui.value.frequent.map { Translit.toCyrillic(it.displayName) },
+                    history = chatHistory(),
+                )
             } catch (e: Exception) {
                 say("Немам врска со интернет. Притиснете ја сликата за да се јавите.")
                 return@launch
@@ -307,8 +313,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             else -> Unit
         }
         val action = resp.action
-        if (action != null) execute(action) else say(resp.say)
+        if (action != null) execute(action) else say(resp.say, health = resp.health)
     }
+
+    /**
+     * The current chat as context for the next turn (the backend remembers nothing between turns).
+     * Phone numbers are masked: numbers never leave the phone.
+     */
+    private fun chatHistory(): List<HistoryItem> =
+        _ui.value.messages.takeLast(MAX_HISTORY).map { m ->
+            HistoryItem(
+                role = if (m.fromUser) "user" else "assistant",
+                text = m.text.replace(PHONE_NUMBER, "[број]"),
+                health = m.health,
+            )
+        }
 
     // ------------------------------------------------------------------ actions (B12)
 
@@ -340,8 +359,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 when {
                     text.isEmpty() -> say("Кажете ми на кого и што да напишам во пораката.")
                     matches.isEmpty() -> say("Не најдов контакт „$spoken“.")
-                    matches.size == 1 -> confirmSms(matches.first(), text)
-                    else -> askAbout(matches, sms = text)
+                    else -> askAbout(matches, sms = text) // one question: who, and the message read back
                 }
             }
             // TODO(B15) read_messages, TODO(B18) set_reminder
@@ -365,35 +383,36 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reads the message back; it is sent only after a spoken "да". */
-    private suspend fun confirmSms(contact: Contact, text: String) {
-        pending = Pending.ConfirmSms(contact, text)
-        say("Пораката за ${Translit.toCyrillic(contact.displayName)} гласи: „$text“. Да ја испратам?")
-        listenAfterThisTurn()
-    }
-
     private suspend fun sendSms(contact: Contact, text: String) {
         if (!hasPermission(Manifest.permission.SEND_SMS)) {
             say("Дозволете испраќање пораки во поставките.")
             return
         }
         val ok = withContext(Dispatchers.IO) { PhoneActions.sendSms(ctx, contact.phone, text) }
-        say(if (ok) "Пораката е испратена." else "Пораката не се испрати. Обидете се пак.")
+        if (ok) sayWithName(contact.displayName) { "Пораката до $it е испратена." }
+        else say("Пораката не се испрати. Обидете се пак.")
     }
 
     /** Calls only after a tap on "Повикај сега" or a spoken "да". */
     private suspend fun offerCall(contact: Contact) {
         pending = Pending.ChooseContact(listOf(contact))
-        say("Да се јавам на ${Translit.toCyrillic(contact.displayName)}?", ChatAction.Call(contact))
+        sayWithName(contact.displayName, ChatAction.Call(contact)) { "Да се јавам на $it?" }
     }
 
+    /** "Мислите на Тато? Ќе напишам: „…“" — for a message the answer "да" sends it right away. */
     private suspend fun askAbout(options: List<Contact>, sms: String? = null) {
         pending = Pending.ChooseContact(options, sms)
         val first = options.first()
         // SMS is voice only: no button, the answer is a spoken "да" or "не".
-        say("Мислите на ${Translit.toCyrillic(first.displayName)}?", if (sms == null) ChatAction.Call(first) else null)
+        sayWithName(first.displayName, if (sms == null) ChatAction.Call(first) else null) { name ->
+            if (sms == null) "Мислите на $name?" else "Мислите на $name? Ќе напишам: „$sms“"
+        }
         listenAfterThisTurn()
     }
+
+    /** Says a line with a contact's name. The chat is Macedonian only: "Tato" is shown and said as "Тато". */
+    private suspend fun sayWithName(name: String, action: ChatAction? = null, line: (String) -> String) =
+        say(line(Translit.toCyrillic(name)), action)
 
     /** Listens for the yes/no answer as soon as the current turn finishes. */
     private suspend fun listenAfterThisTurn() {
@@ -404,12 +423,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun answerPending(p: Pending, yes: Boolean) {
         when (p) {
             is Pending.ChooseContact -> when {
-                yes && p.sms != null -> confirmSms(p.options.first(), p.sms)
+                yes && p.sms != null -> sendSms(p.options.first(), p.sms)
                 yes -> callWithCountdown(p.options.first())
                 p.options.size > 1 -> askAbout(p.options.drop(1), p.sms)
+                p.sms != null -> say("Добро, не ја испратив.")
                 else -> say("Добро, откажано.")
             }
-            is Pending.ConfirmSms -> if (yes) sendSms(p.contact, p.text) else say("Добро, не ја испратив.")
         }
     }
 
@@ -423,7 +442,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         countdownJob = viewModelScope.launch {
             val line = launch { c.speaker.speak(callLine(contact), maxWaitMs = COUNTDOWN_VOICE_WAIT_MS) }
             for (s in 3 downTo 1) {
-                _ui.update { it.copy(countdown = Countdown(contact.displayName, s, isSos = false)) }
+                _ui.update { it.copy(countdown = Countdown(Translit.toCyrillic(contact.displayName), s, isSos = false)) }
                 delay(1000)
             }
             _ui.update { it.copy(countdown = null) }
@@ -478,9 +497,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ helpers
 
-    private suspend fun say(text: String, action: ChatAction? = null) {
+    private suspend fun say(text: String, action: ChatAction? = null, health: Boolean = false) {
         if (_ui.value.screen == Screen.CHAT || _ui.value.screen == Screen.RECORDING) {
-            addMessage(ChatMessage(nextMessageId++, fromUser = false, text = text, action = action))
+            addMessage(ChatMessage(nextMessageId++, fromUser = false, text = text, action = action, health = health))
         }
         _ui.update { it.copy(said = text, phase = Phase.SPEAKING) }
         c.speaker.speak(text)
@@ -505,6 +524,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         private const val CHAT_IDLE_MS = 60_000L
         private const val MAX_FREQUENT = 4
         private const val MAX_CHOICES = 3
+        /** Chat messages sent as context; the backend keeps the last 12 too. */
+        private const val MAX_HISTORY = 12
+        /** 6+ digits, with spaces, dashes or a leading +: masked before the chat leaves the phone. */
+        private val PHONE_NUMBER = Regex("\\+?\\d[\\d\\s-]{4,}\\d")
         /** Countdown lines are prefetched; an uncached one may wait this long, then the countdown runs silent. */
         private const val COUNTDOWN_VOICE_WAIT_MS = 1500L
 
@@ -519,7 +542,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             "Немам врска со интернет. Притиснете ја сликата за да се јавите.",
             "Дозволете го микрофонот во поставките.",
             "Тоа уште не го знам да го направам.",
-            "Пораката е испратена.", "Добро, не ја испратив.",
+            "Добро, не ја испратив.",
         )
 
         /** "Во 20:00: Метформин (за шеќер)" — next dose today, else the first one tomorrow. */

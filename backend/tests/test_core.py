@@ -70,7 +70,7 @@ class FakeProvider:
     def __init__(self, calls, text=""):
         self.calls, self.text = calls, text
 
-    def run(self, system, user, tools, execute):
+    def run(self, system, user, tools, execute, history=None):
         r = RunResult(provider=self.name)
         for name, args in self.calls:
             c = ToolCall(name, args)
@@ -142,9 +142,9 @@ def test_voice_passes_on_screen_phone_contacts_to_llm(monkeypatch):
     seen = {}
 
     class Capture(FakeProvider):
-        def run(self, system, user, tools, execute):
+        def run(self, system, user, tools, execute, history=None):
             seen["user"] = user
-            return super().run(system, user, tools, execute)
+            return super().run(system, user, tools, execute, history)
 
     monkeypatch.setattr(pipeline, "get_provider",
                         lambda name=None: Capture([("call_contact", {"nickname": "Петар Комшија"})]))

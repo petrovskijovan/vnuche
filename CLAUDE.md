@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 54 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 64 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
@@ -119,8 +119,13 @@ Read these before larger work:
   "Đorđi") for `PhoneActions.resolve`, and Latin names go to the backend in Cyrillic.
 - `call_back` (`which`: missed/incoming/last): "кој ме барал", "врати повик"; `PhoneContacts.lastCall`
   reads the call log and the phone asks "Да се јавам на …?".
-- SMS (`send_sms`) is voice only, no button (user decision): the phone reads the message back and sends
-  only on a spoken "да" (`Pending.ConfirmSms`, `PhoneActions.sendSms`).
+- SMS (`send_sms`) is voice only, no button (user decision). One question names the contact and reads
+  the message back: "Мислите на Тато? Ќе напишам: „…“". A spoken "да" sends it; "не" asks about the next match (`Pending.ChooseContact.sms`).
+- Conversation memory (user decision): each `/voice` turn carries the current chat (`context.history`,
+  last 12 messages, phone numbers masked), so "јави му се", "а холестеролот?" or "не, на мама" keep the
+  person, topic or message. The chat ends with "Заврши" or a quiet minute; the server stores none of it.
+  Answers from health data come back `health: true`; while locked those are dropped from the history,
+  and an answer that repeats one from the chat is grounded against the chat.
 - Tests: `./gradlew testDebugUnitTest` (JVM: transliteration, contact matching). On an emulator:
   `bash scripts/seed-emulator.sh` once, then `./gradlew connectedDebugAndroidTest` (address book, call
   log, real SMS send; the SMS test runs on emulators only).
@@ -134,6 +139,9 @@ Read these before larger work:
 ## Rules
 
 - User-facing text is Macedonian (Cyrillic). Code, comments and docs are English.
+- The chat is Macedonian Cyrillic only (user decision): `app/mktext.py` rewrites Latin words and
+  Serbian/Russian letters in the transcript, the answer and SMS/contact arguments ("Tato" -> "Тато");
+  medical abbreviations and units stay (LDL, HbA1c, mmol/L). The phone shows contact names in Cyrillic.
 - Privacy: medical data. No raw audio stored; health tools refused when the phone is locked.
 - Never commit secrets: `.env`, `recorder/config.js` keys, `local.properties`, keystores,
   `google-services.json`. Commit only when asked.
