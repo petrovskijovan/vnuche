@@ -22,7 +22,8 @@ import hmac
 import logging
 import secrets
 import time
-from datetime import date, time as dtime, timedelta
+import uuid
+from datetime import date, time as dtime
 from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, Response, UploadFile
@@ -61,7 +62,7 @@ def _verify(token: str | None) -> str | None:
         doctor_id, expires, sig = (token or "").rsplit(".", 2)
         ok = hmac.compare_digest(_sign(doctor_id, int(expires)), token)
         return doctor_id if ok and int(expires) > time.time() else None
-    except ValueError:
+    except (ValueError, TypeError):  # TypeError: compare_digest refuses a non-ASCII cookie
         return None
 
 
@@ -87,7 +88,18 @@ def _q(sql: str, *params, one: bool = False):
         return cur.fetchone() if one else cur.fetchall()
 
 
+def _uuid(*ids: str | None) -> None:
+    """Ids in paths and forms are UUIDs; anything else is a 404, not a database error (500)."""
+    for i in ids:
+        if i is not None:
+            try:
+                uuid.UUID(i)
+            except ValueError:
+                raise HTTPException(404, "not found") from None
+
+
 def _own_patient(doctor_id: str, senior_id: str) -> None:
+    _uuid(senior_id)
     if not _q("select 1 from doctor_patients where doctor_id = %s and senior_id = %s",
               doctor_id, senior_id, one=True):
         raise HTTPException(404, "patient not found")
@@ -214,17 +226,17 @@ def add_medicine(senior_id: str, body: MedicineIn, doctor_id: str = Depends(requ
 @router.delete("/doctor/api/patients/{senior_id}/medications/{medication_id}")
 def remove_medicine(senior_id: str, medication_id: str, doctor_id: str = Depends(require_doctor)):
     _own_patient(doctor_id, senior_id)
-    yesterday = date.today() - timedelta(days=1)
+    _uuid(medication_id)
     with _pool().connection() as c, c.transaction():
         row = c.execute("update medications set active = false where id = %s and senior_id = %s returning name",
                         (medication_id, senior_id)).fetchone()
         if not row:
             raise HTTPException(404, "medicine not found")
         # Stop the therapy from today. Rows seeded before the link existed are matched by name.
-        c.execute("update therapy set end_date = %s where senior_id = %s "
+        c.execute("update therapy set end_date = current_date - 1 where senior_id = %s "
                   "and (medication_id = %s or (medication_id is null and drug = %s)) "
                   "and (end_date is null or end_date >= current_date)",
-                  (yesterday, senior_id, medication_id, row["name"]))
+                  (senior_id, medication_id, row["name"]))
     return {"ok": True}
 
 
@@ -311,9 +323,13 @@ def publish(senior_id: str, kind: str, record_id: str, doctor_id: str = Depends(
     table = _TABLES.get(kind)
     if not table:
         raise HTTPException(404, "unknown record type")
+    _uuid(record_id)
+    # A PDF attached to a result is published only together with that result, never on its own
+    # (an in-person-only result must not reach the family through its PDF).
+    own = " and lab_panel_id is null and finding_id is null" if kind == "documents" else ""
     with _pool().connection() as c, c.transaction():
         row = c.execute(f"update {table} set published_at = now() where id = %s and senior_id = %s "
-                        "and published_at is null returning id", (record_id, senior_id)).fetchone()
+                        f"and published_at is null{own} returning id", (record_id, senior_id)).fetchone()
         if not row:
             raise HTTPException(404, "draft not found (already published?)")
         if kind in _DOC_LINK:  # attached PDFs are published together with their result
@@ -328,6 +344,7 @@ def delete_draft(senior_id: str, kind: str, record_id: str, doctor_id: str = Dep
     table = _TABLES.get(kind)
     if not table:
         raise HTTPException(404, "unknown record type")
+    _uuid(record_id)
     if kind == "documents":  # an uploaded file can be removed even after publishing (wrong upload)
         row = _q("delete from documents where id = %s and senior_id = %s returning id",
                  record_id, senior_id, one=True)
@@ -347,6 +364,8 @@ def delete_draft(senior_id: str, kind: str, record_id: str, doctor_id: str = Dep
 def upload(senior_id: str, file: UploadFile = File(...), lab_panel_id: str | None = Form(None),
            finding_id: str | None = Form(None), doctor_id: str = Depends(require_doctor)):
     _own_patient(doctor_id, senior_id)
+    lab_panel_id, finding_id = lab_panel_id or None, finding_id or None  # an empty form field means none
+    _uuid(lab_panel_id, finding_id)
     data = file.file.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
         raise HTTPException(413, "PDF larger than 10 MB")
@@ -362,7 +381,7 @@ def upload(senior_id: str, file: UploadFile = File(...), lab_panel_id: str | Non
     name = Path(file.filename or "dokument.pdf").name[:120]
     row = _q("insert into documents (senior_id, doctor_id, lab_panel_id, finding_id, file_name, size_bytes, "
              "content, published_at) values (%s, %s, %s, %s, %s, %s, %s, %s) returning id",
-             senior_id, doctor_id, lab_panel_id or None, finding_id or None, name, len(data), data,
+             senior_id, doctor_id, lab_panel_id, finding_id, name, len(data), data,
              published, one=True)
     return {"id": row["id"]}
 
@@ -370,6 +389,7 @@ def upload(senior_id: str, file: UploadFile = File(...), lab_panel_id: str | Non
 @router.get("/doctor/api/patients/{senior_id}/documents/{document_id}/file")
 def open_document(senior_id: str, document_id: str, doctor_id: str = Depends(require_doctor)):
     _own_patient(doctor_id, senior_id)
+    _uuid(document_id)
     row = _q("select file_name, content from documents where id = %s and senior_id = %s",
              document_id, senior_id, one=True)
     if not row:

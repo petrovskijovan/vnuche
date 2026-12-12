@@ -24,8 +24,8 @@ object Translit {
 
     /** Latin digraphs first, longest first (Macedonian, Serbo-Croatian and English spellings). */
     private val LATIN_DIGRAPHS = listOf(
-        "dzh" to "dz", "dž" to "dz", "dj" to "g", "gj" to "g", "kj" to "k", "lj" to "l", "nj" to "n",
-        "sh" to "s", "ch" to "c", "zh" to "z", "tch" to "c",
+        "dzh" to "dz", "tch" to "c", "dž" to "dz", "dj" to "g", "gj" to "g", "kj" to "k", "lj" to "l",
+        "nj" to "n", "sh" to "s", "ch" to "c", "zh" to "z",
     )
     private val LATIN_SINGLE = mapOf(
         'č' to "c", 'ć' to "k", 'š' to "s", 'ž' to "z", 'đ' to "g", 'ǵ' to "g", 'ḱ' to "k",

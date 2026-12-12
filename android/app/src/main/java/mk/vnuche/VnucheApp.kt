@@ -8,6 +8,7 @@ import mk.vnuche.data.SecurePrefs
 import mk.vnuche.therapy.TherapyCheckWorker
 import mk.vnuche.voice.Speaker
 
+/** Process entry point: builds the [AppContainer] and starts the new-therapy check. */
 class VnucheApp : Application() {
     lateinit var container: AppContainer
         private set
@@ -28,5 +29,6 @@ class AppContainer(context: Context) {
     val doses = DoseStore(context)
 }
 
+/** The process-wide [AppContainer], from any Context. */
 val Context.container: AppContainer
     get() = (applicationContext as VnucheApp).container

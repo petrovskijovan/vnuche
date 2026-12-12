@@ -59,7 +59,7 @@ message. Max 10 pages OCR'd. Audit: log only the event (doctor, patient, pages, 
 
 ### Config
 
-`OCR_MODEL=paddleocr-v8`, `OCR_FALLBACK_MODEL=dots.mocr` in `config.py` and `.env.example`.
+`OCR_MODEL=dots.mocr`, `OCR_FALLBACK_MODEL=paddleocr-v8` in `config.py` and `.env.example`.
 `pypdfium2` in `requirements.txt` (wheels for Windows and Linux; the Docker image must still build).
 
 ### Panel (`backend/app/static/doctor.html`)

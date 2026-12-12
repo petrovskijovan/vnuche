@@ -43,11 +43,11 @@ takes about 4 s end to end. No raw audio is stored.
 | Folder | What | Status |
 |---|---|---|
 | `android/` | Launcher, package `mk.vnuche`: home, pills, recording, chat, SOS | Builds and runs |
-| `backend/` | FastAPI: voice, TTS, pairing, vitals, doctor panel, caregiver page, OCR, APK download | 27+ tests pass |
+| `backend/` | FastAPI: voice, TTS, pairing, vitals, doctor panel, caregiver page, OCR, APK download | 78 tests pass |
 | `ml/sensors/` | Synthetic vitals, model training (HGB), replay to the backend | Built |
 | `recorder/` | Static web app that collects elderly voice recordings for ASR | Live on Vercel |
 | `design/baba-vero-dizajn/` | Screen designs for the "баба Веро" redesign | Reference |
-| `web/` | Caregiver portal (planned); holds `hackathon-deployment-plan.pdf` for now | Not started |
+| `web/` | Holds only `hackathon-deployment-plan.pdf`; the caregiver page lives in the backend | No code |
 
 Planning documents: `launcher-decisions.md` (32 product decisions), `launcher-tasks.md` (tasks and
 schedule), `sensor-plan.md`, `ocr-plan.md`, `propsals/vnuche-zdravje-proposal.md` (pitch).
@@ -94,7 +94,7 @@ run on the VEZILKA gateway.
 
 **Database: Supabase (EU).** One project shared with the recorder. App tables live in schema `vnuche`;
 the recorder's `speakers` and `recordings` stay in `public`. Migrations in `backend/migrations/`
-(`001_init`, `002_vitals`, `003_doctor_panel`); apply with `python -m scripts.migrate <file>`, seed with
+(`001_init`, `002_vitals`, `003_doctor_panel`); apply with `python -m scripts.migrate <file>` (002 and 003 are safe to re-run, 001 is not), seed with
 `python -m scripts.seed_demo`. Use the Session pooler URI (the direct host is IPv6-only).
 
 **Recorder: Vercel.** Static site, Vercel project `vnuce-datacollection`, Supabase storage for audio
@@ -113,7 +113,16 @@ a separate Supabase project and a Vercel caregiver app).
 
 ## Latest changes
 
-All on 2026-12-12, newest first. Only `3d884dc` is not yet on `main` (branch `redesign-baba-vero`).
+All on 2026-12-12, newest first. The first four are on branch `redesign-baba-vero`, not yet on `main`.
+
+- `7daef8b`, `4f65df8` Doctor panel and caregiver page: published results in three scrollable columns
+  (labs, findings, notes).
+- `a3c16ab` A voice dose confirmation without a medicine name is shown as "лекот" and no longer breaks
+  the caregiver feed.
+- `bd89ff2` Caregiver page: today's dose chips in the therapy list.
+- `deb5838`, `e4f07d8`, `ec87047`, `c62b861`, `52fe50b`, `a72efe3` (on `main`): chat memory, call back,
+  SMS by voice, Latin and Cyrillic contacts, medical words, judges' homepage, therapy notifications,
+  taken doses and today's medicines on the caregiver page.
 
 - `3d884dc` Doctor panel auto-login on Render (`DOCTOR_AUTO_LOGIN=1`); before, it asked for a password.
 - `21d4c14` `/download` page (Macedonian) serves the demo APK that talks to the Render backend.
@@ -129,13 +138,10 @@ All on 2026-12-12, newest first. Only `3d884dc` is not yet on `main` (branch `re
 - `f7d0a02` VEZILKA gateway: `qwen4-2` (96% tool accuracy on 27 cases), gateway Whisper, OmniVoice TTS,
   weather and news tools, chest/breathing SOS, Supabase schema `vnuche`.
 
-In progress (uncommitted):
-- `launcher-tasks.md`: plan to connect Render to Supabase. Supabase already holds the demo data (баба
-  Вера, medicines, labs, therapy, doctor, caregiver Марија, 30 days of normal vitals). To do: set
-  `DATABASE_URL`, `DOCTOR_PASSWORD`, `DOCTOR_SESSION_SECRET` on Render; decide on `VITALS_DEMO_RESET=1`;
-  show vitals and alerts in the Android app.
-- `hackathon-deployment-plan.pdf` moved into `web/`.
-- `SOLUTION.md`: hackathon submission template, still empty (due Sat 12 Dec, 22:00).
+Open (plan in `launcher-tasks.md`): connect Render to Supabase. Supabase already holds the demo data
+(баба Вера, medicines, labs, therapy, doctor, caregiver Марија, 30 days of normal vitals). To do: set
+`DATABASE_URL` and `DOCTOR_PASSWORD` on Render (`DOCTOR_SESSION_SECRET` is generated); decide on
+`VITALS_DEMO_RESET=1`; show vitals and alerts in the Android app.
 
 ## Privacy
 

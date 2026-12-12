@@ -35,9 +35,13 @@ object FastPath {
     }
 }
 
-/** Short tones so the senior knows when the phone starts and stops listening. */
+/**
+ * Short tones so the senior knows when the phone starts and stops listening.
+ * Best effort: ToneGenerator throws when the audio system has no free tone slot, and a missing beep
+ * must never crash the launcher.
+ */
 object Earcon {
-    private val tone by lazy { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }
-    fun start() = tone.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-    fun stop() = tone.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+    private val tone by lazy { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull() }
+    fun start() { tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 150) }
+    fun stop() { tone?.startTone(ToneGenerator.TONE_PROP_ACK, 150) }
 }

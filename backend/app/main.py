@@ -1,4 +1,5 @@
-"""Внуче backend API.
+"""Внуче backend API: phone endpoints (/voice, /tts, /device/*, /pair) plus the doctor, caregiver,
+vitals and download routers.
 
 Run locally:  uvicorn app.main:app --reload --port 8000   (from backend/)
 Without DATABASE_URL it serves the in-memory demo patient; device token: dev-token-baba-vera
@@ -6,6 +7,7 @@ Without DATABASE_URL it serves the in-memory demo patient; device token: dev-tok
 
 import json
 import logging
+import re
 import threading
 import time
 from collections import deque
@@ -73,8 +75,13 @@ def voice(
         from app import asr
         hints = ([c["nickname"] for c in repo.contacts(senior_id)] + phone_contacts
                  + [m["name"] for m in repo.medications(senior_id)] + medterms.asr_hints())
-        transcript = asr.transcribe(data, hints)
-        del data  # audio is never stored
+        try:
+            transcript = asr.transcribe(data, hints)
+        except Exception:
+            logging.exception("asr failed")
+            raise HTTPException(502, "asr unavailable")
+        finally:
+            del data  # audio is never stored
     elif text:
         transcript = text
     else:
@@ -83,8 +90,9 @@ def voice(
     if not transcript.strip():
         return {"transcript": "", "say": pipeline.SAY_NOT_UNDERSTOOD, "action": None, "expects_reply": True}
 
+    # Only a JSON `true` unlocks health data: a string like "false" must not count as unlocked.
     result = pipeline.handle_turn(repo, senior_id, device.get("device_id"), transcript,
-                                  device_unlocked=bool(ctx.get("device_unlocked", False)),
+                                  device_unlocked=ctx.get("device_unlocked") is True,
                                   phone_contacts=phone_contacts, history=ctx.get("history"))
     result.pop("trace", None)  # the trace goes to the encrypted audit log, not to the phone
     return result
@@ -127,9 +135,12 @@ def tts(body: TtsIn, device: dict = Depends(require_device)):
 
 @app.get("/device/config")
 def device_config(device: dict = Depends(require_device)):
+    """Everything the phone shows offline: the senior's name and settings, contacts, dose reminders."""
     repo = get_repo()
     sid = str(device["senior_id"])
     senior = repo.senior(sid)
+    if not senior:
+        raise HTTPException(404, "senior not found")
     return {
         "senior": {"display_name": senior["display_name"], "address_as": senior["address_as"],
                    "settings": senior["settings"]},
@@ -148,9 +159,12 @@ class DoseIn(BaseModel):
 def dose_taken(body: DoseIn, device: dict = Depends(require_device)):
     """The phone reports "Го зедов" so the caregiver page shows which medicine was taken.
     Idempotent per scheduled dose: the phone retries until it gets a 200."""
+    medication = body.medication.strip()
+    if not medication:
+        raise HTTPException(422, "medication must not be blank")
     did = device.get("device_id")
     rec = get_repo().record_dose(str(device["senior_id"]), str(did) if did else None,
-                                 body.medication.strip(), body.dose, body.scheduled, "phone")
+                                 medication, body.dose, body.scheduled, "phone")
     return {"ok": True, "duplicate": rec is None}
 
 
@@ -160,6 +174,7 @@ class PairCodeIn(BaseModel):
 
 @app.post("/pair/code")
 def pair_code(body: PairCodeIn, user: dict = Depends(require_user)):
+    """A caregiver creates a one-time 6-digit code (15 minutes) to pair the senior's phone."""
     repo = get_repo()
     if not repo.caregiver_can_manage(user["user_id"], body.senior_id):
         raise HTTPException(403, "not a caregiver of this senior")
@@ -202,15 +217,17 @@ _pair_limit = _RateLimit(per_client=5, total=30)
 
 
 def _client_key(request: Request) -> str:
+    """Client IP for rate limiting: the first X-Forwarded-For hop (Render's proxy sets it)."""
     fwd = request.headers.get("x-forwarded-for")
     return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
 
 
 @app.post("/pair")
 def pair(body: PairIn, request: Request):
+    """The phone redeems a pairing code and gets its device token (returned only this once)."""
     if not _pair_limit.check(_client_key(request)):
         raise HTTPException(429, "too many attempts, try again in a minute")
-    if not (body.code.isdigit() and len(body.code) == 6):
+    if not re.fullmatch(r"[0-9]{6}", body.code):  # isdigit() would also accept non-ASCII digits
         raise HTTPException(400, "code must be 6 digits")
     res = get_repo().redeem_pairing_code(body.code, body.fcm_token)
     if not res:

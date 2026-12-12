@@ -37,4 +37,6 @@ def require_user(authorization: str | None = Header(None)) -> dict:
         claims = jwt.decode(token, key, algorithms=["ES256", "RS256"], audience="authenticated")
     except jwt.PyJWTError as e:
         raise HTTPException(401, f"invalid token: {e}") from e
+    if not claims.get("sub"):
+        raise HTTPException(401, "invalid token: no subject")
     return {"user_id": claims["sub"], "email": claims.get("email")}

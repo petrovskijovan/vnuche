@@ -1,10 +1,10 @@
--- Doctor panel (doctor-panel.md, task D2), demo mode. Run once after 001 (002 is reserved for vitals).
+-- Doctor panel (doctor-panel.md, task D2), demo mode. Runs after 001 (002 is vitals). Safe to re-run.
 -- Run: .venv/Scripts/python -m scripts.migrate 003_doctor_panel.sql
 set search_path to vnuche, public, extensions;
 
 -- PDFs attached by the doctor. Demo: the file is kept in the row (max 10 MB, checked by the API)
 -- instead of a Supabase Storage bucket, so no service-role key is needed. The phone never reads
--- them; only the doctor (and later caregivers) open them.
+-- them; the doctor opens all of them, the caregiver page only published ones.
 create table if not exists documents (
   id uuid primary key default gen_random_uuid(),
   senior_id uuid not null references seniors (id) on delete cascade,

@@ -26,7 +26,9 @@ def lab_results(repo, senior_id: str, test: str | None) -> dict:
         # No test named, or a general or unknown one ("крвна слика", "анализите"): never answer from an
         # empty list, which would let "сè е во ред" hide an abnormal value. Name filter, else everything.
         res = repo.lab_results(senior_id, test) if test else None
-        if res and any(p.get("values") or "values" not in p for p in res.get("panels", [])):
+        # Only a filter that kept real values counts: in-person-only panels have no values and would
+        # otherwise make empty-filtered panels look like an answer.
+        if res and any(p.get("values") for p in res.get("panels", [])):
             return res
         return repo.lab_results(senior_id, None)
     if term.vitals:

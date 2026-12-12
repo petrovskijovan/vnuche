@@ -268,7 +268,7 @@ const MONTHS = ["јануари","февруари","март","април","м�
 function fmtDate(s) { if (!s) return ""; const d = new Date(s); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; }
 function refRange(lo, hi) { const n = v => esc(Number(v)); return lo != null && hi != null ? `${n(lo)}–${n(hi)}` : hi != null ? `< ${n(hi)}` : lo != null ? `> ${n(lo)}` : ""; }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }  // local date, not UTC
 
 async function api(path, opts = {}) {
   const r = await fetch("/doctor/api" + path, { credentials: "same-origin", ...opts,
@@ -321,13 +321,13 @@ function addValRow(tbody, v = {}) {
   tbody.appendChild(tr);
 }
 
-async function uploadPdf(file, extra = {}) {
+async function uploadPdf(id, file, extra = {}) {  // id: the patient the form belongs to, not `current`
   if (!file) return;
   if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) throw new Error("Само PDF.");
   if (file.size > 10e6) throw new Error("PDF е поголем од 10 MB.");
   const fd = new FormData(); fd.append("file", file);
   for (const [k, v] of Object.entries(extra)) fd.append(k, v);
-  await api(`/patients/${current}/documents`, { method: "POST", body: fd });
+  await api(`/patients/${id}/documents`, { method: "POST", body: fd });
 }
 
 async function openPatient(id) {
@@ -335,6 +335,8 @@ async function openPatient(id) {
   document.querySelectorAll(".patient").forEach(el => el.classList.toggle("active", el.dataset.id === id));
   let d;
   try { d = await api(`/patients/${id}`); } catch (err) { toast(err.message); return; }
+  if (id !== current) return;  // the doctor picked another patient while this one loaded
+  const reload = () => { if (id === current) openPatient(id); };  // after a save, unless they moved on
   const root = $("#content"); root.innerHTML = "";
   root.appendChild($("#patientTpl").content.cloneNode(true));
   const f = n => root.querySelector(`[data-f="${n}"]`);
@@ -353,14 +355,14 @@ async function openPatient(id) {
     : '<div class="empty">Нема активни лекови.</div>';
   root.querySelectorAll("[data-med]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm(`Да се прекине „${b.dataset.name}“ од денес? Потсетниците на телефонот ќе престанат.`)) return;
-    try { await api(`/patients/${id}/medications/${b.dataset.med}`, { method: "DELETE" }); toast("Лекот е прекинат."); openPatient(id); }
+    try { await api(`/patients/${id}/medications/${b.dataset.med}`, { method: "DELETE" }); toast("Лекот е прекинат."); reload(); }
     catch (err) { toast(err.message); }
   }));
   f("medForm").addEventListener("submit", async e => {
     e.preventDefault(); const fd = new FormData(e.target);
     const body = Object.fromEntries([...fd].map(([k, v]) => [k, String(v).trim() || null]));
     body.times = body.times.split(",").map(s => s.trim()).filter(Boolean).map(s => s.padStart(5, "0"));
-    try { await api(`/patients/${id}/medications`, { method: "POST", body: JSON.stringify(body) }); toast("Лекот е додаден. Телефонот ќе го земе при следна синхронизација."); openPatient(id); }
+    try { await api(`/patients/${id}/medications`, { method: "POST", body: JSON.stringify(body) }); toast("Лекот е додаден. Телефонот ќе го земе при следна синхронизација."); reload(); }
     catch (err) { toast(err.message); }
   });
 
@@ -430,8 +432,8 @@ async function openPatient(id) {
                    note: fm.note.value, in_person_only: fm.in_person_only.checked, values };
     try {
       const r = await api(`/patients/${id}/labs`, { method: "POST", body: JSON.stringify(body) });
-      await uploadPdf(fm.pdf.files[0], { lab_panel_id: r.id });
-      toast("Нацртот е зачуван. Објавете го кога сте спремни."); openPatient(id);
+      await uploadPdf(id, fm.pdf.files[0], { lab_panel_id: r.id });
+      toast("Нацртот е зачуван. Објавете го кога сте спремни."); reload();
     } catch (err) { toast(err.message); }
   });
   root.querySelector('[data-form="finding"]').addEventListener("submit", async e => {
@@ -440,13 +442,13 @@ async function openPatient(id) {
                    status: fm.status.value, note: fm.note.value, in_person_only: fm.in_person_only.checked };
     try {
       const r = await api(`/patients/${id}/findings`, { method: "POST", body: JSON.stringify(body) });
-      await uploadPdf(fm.pdf.files[0], { finding_id: r.id });
-      toast("Нацртот е зачуван."); openPatient(id);
+      await uploadPdf(id, fm.pdf.files[0], { finding_id: r.id });
+      toast("Нацртот е зачуван."); reload();
     } catch (err) { toast(err.message); }
   });
   root.querySelector('[data-form="note"]').addEventListener("submit", async e => {
     e.preventDefault();
-    try { await api(`/patients/${id}/notes`, { method: "POST", body: JSON.stringify({ text: e.target.text.value }) }); toast("Нацртот е зачуван."); openPatient(id); }
+    try { await api(`/patients/${id}/notes`, { method: "POST", body: JSON.stringify({ text: e.target.text.value }) }); toast("Нацртот е зачуван."); reload(); }
     catch (err) { toast(err.message); }
   });
 
@@ -482,19 +484,19 @@ async function openPatient(id) {
 
   root.querySelectorAll("[data-pub]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm("Да се објави на пациентот? По објавувањето не може да се менува.")) return;
-    try { await api(`/patients/${id}/${b.dataset.pub}/publish`, { method: "POST" }); toast("Објавено. Пациентот може да праша на глас."); openPatient(id); }
+    try { await api(`/patients/${id}/${b.dataset.pub}/publish`, { method: "POST" }); toast("Објавено. Пациентот може да праша на глас."); reload(); }
     catch (err) { toast(err.message); }
   }));
   root.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm("Да се избрише нацртот?")) return;
-    try { await api(`/patients/${id}/${b.dataset.del}`, { method: "DELETE" }); toast("Избришано."); openPatient(id); }
+    try { await api(`/patients/${id}/${b.dataset.del}`, { method: "DELETE" }); toast("Избришано."); reload(); }
     catch (err) { toast(err.message); }
   }));
   root.querySelectorAll("[data-att]").forEach(b => b.addEventListener("click", () => {
     const [kind, rid] = b.dataset.att.split("/");
     const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf";
     inp.onchange = async () => {
-      try { await uploadPdf(inp.files[0], kind === "labs" ? { lab_panel_id: rid } : { finding_id: rid }); toast("PDF е прикачен."); openPatient(id); }
+      try { await uploadPdf(id, inp.files[0], kind === "labs" ? { lab_panel_id: rid } : { finding_id: rid }); toast("PDF е прикачен."); reload(); }
       catch (err) { toast(err.message); }
     };
     inp.click();
@@ -510,17 +512,17 @@ async function openPatient(id) {
       <button class="btn danger small" data-docdel="${esc(x.id)}" data-docpubd="${x.published_at ? 1 : ""}" title="Избриши го документот">Избриши</button>
     </div>`).join("") : '<div class="empty">Нема документи.</div>';
   root.querySelectorAll("[data-docpub]").forEach(b => b.addEventListener("click", async () => {
-    try { await api(`/patients/${id}/documents/${b.dataset.docpub}/publish`, { method: "POST" }); toast("Документот е објавен."); openPatient(id); }
+    try { await api(`/patients/${id}/documents/${b.dataset.docpub}/publish`, { method: "POST" }); toast("Документот е објавен."); reload(); }
     catch (err) { toast(err.message); }
   }));
   root.querySelectorAll("[data-docdel]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm(b.dataset.docpubd ? "Документот е веќе објавен. Да се избрише? Ќе исчезне и кај пациентот и кај семејството."
                                    : "Да се избрише документот?")) return;
-    try { await api(`/patients/${id}/documents/${b.dataset.docdel}`, { method: "DELETE" }); toast("Избришано."); openPatient(id); }
+    try { await api(`/patients/${id}/documents/${b.dataset.docdel}`, { method: "DELETE" }); toast("Избришано."); reload(); }
     catch (err) { toast(err.message); }
   }));
   const drop = f("drop"), dropInput = f("dropInput");
-  const send = async file => { try { await uploadPdf(file); toast("PDF е прикачен."); openPatient(id); } catch (err) { toast(err.message); } };
+  const send = async file => { try { await uploadPdf(id, file); toast("PDF е прикачен."); reload(); } catch (err) { toast(err.message); } };
   drop.addEventListener("click", () => dropInput.click());
   dropInput.addEventListener("change", () => send(dropInput.files[0]));
   drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });

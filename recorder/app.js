@@ -68,7 +68,9 @@ function initConsent() {
   $('consent-next').addEventListener('click', () => show('speaker'));
 
   const prev = loadSession();
-  if (prev && prev.order && prev.index < prev.order.length) {
+  // A saved session whose prompts no longer exist (prompts.js changed) is not offered.
+  if (prev && Array.isArray(prev.order) && prev.index < prev.order.length
+      && prev.order.every((id) => promptById[id])) {
     $('resume-info').textContent = `${prev.index} / ${prev.order.length}`;
     $('resume-box').hidden = false;
     $('resume-btn').addEventListener('click', async () => {
@@ -143,7 +145,7 @@ function renderPrompt() {
   $('prompt-category').textContent = window.CATEGORY_LABELS[p.category];
   $('prompt-text').textContent = p.text;
   if (p.category === 'free') {
-    $('prompt-hint').textContent = 'Одговорете со свои зборови, до 30 секунди.';
+    $('prompt-hint').textContent = 'Одговорете со свои зборови, до 30 секунди. Не кажувајте имиња ни адреси.';
     $('transcript-summary').textContent = 'Запишете што кажа (не е задолжително)';
   } else {
     $('prompt-hint').textContent = 'Кажете ја реченицата природно, како секој ден. Ако учесникот не чита, помошникот ја чита гласно.';
@@ -205,6 +207,13 @@ function stopRec() {
   clearTimeout(autoStopTimer);
   clearInterval(tickTimer);
   if (recorder && recorder.state === 'recording') recorder.stop();
+}
+
+// Stop and throw the take away (skip, end): onstop fires later, when the next prompt is already
+// shown, and would otherwise file this audio under the next prompt's id.
+function cancelRec() {
+  if (recorder) recorder.onstop = null;
+  stopRec();
 }
 
 function onRecStop() {
@@ -280,7 +289,7 @@ function setBusy(on) {
 
 function skip() {
   if (busy) return;
-  stopRec();
+  cancelRec();
   session.index += 1;
   saveSession();
   renderPrompt();
@@ -316,7 +325,7 @@ function initRecord() {
   $('redo-btn').addEventListener('click', resetTake);
   $('save-btn').addEventListener('click', saveTake);
   $('skip-btn').addEventListener('click', skip);
-  $('end-btn').addEventListener('click', () => { if (!busy) { stopRec(); finish(); } });
+  $('end-btn').addEventListener('click', () => { if (!busy) { cancelRec(); finish(); } });
 }
 
 // ---------- done ----------

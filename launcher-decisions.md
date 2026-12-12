@@ -24,7 +24,7 @@ Decided 2026-12-10. Build window: 3 days. Target: a working demo plus about 70% 
 | ASR | Hybrid | Server runs fine-tuned Whisper. Offline fallback is whisper.cpp tiny/base on the device for fixed commands. |
 | LLM | Vezilka LLM, with fallback | One `LLMProvider` interface. If the Vezilka LLM can't do tool calling, use Claude or GPT. |
 | Interrupting | Tap stops speech | No voice barge-in. |
-| TTS | Server voice (MAIKA or similar), Kiko on the device as fallback | Reminders and SOS always use Kiko, so they work offline. |
+| TTS | Server voice (MAIKA or similar), Kiko on the device as fallback | Reminders and SOS always use Kiko, so they work offline. As built (later user decision): OmniVoice only, no on-device TTS; countdown and offline lines are prefetched and cached on the phone (see `CLAUDE.md`). |
 | Speed | ~85% of normal, adjustable | "Зборувај побавно" or the caregiver setting changes it. |
 
 ## Calls and messages

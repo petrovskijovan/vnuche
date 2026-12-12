@@ -13,6 +13,11 @@ from app.config import settings
 IN_PERSON_MSG = "Наодот е готов. Лекарот сака лично да разговара со Вас."
 
 
+# SQL filter for documents joined as `lp` (lab_panels) and `f` (findings): a PDF of an in-person-only
+# result would show the caregiver what the doctor wants to tell the senior in person first.
+_NOT_IN_PERSON = "and not coalesce(lp.in_person_only, false) and not coalesce(f.in_person_only, false) "
+
+
 def _strip_in_person(item: dict, keep: tuple[str, ...]) -> dict:
     if item.get("in_person_only"):
         return {k: item[k] for k in keep if k in item} | {"in_person_only": True, "message": IN_PERSON_MSG}
@@ -263,7 +268,7 @@ class PgRepo:
         rows = self._all(
             "select id, name, dose, purpose, times, days from medications where senior_id = %s and active", senior_id)
         for r in rows:
-            r["times"] = [t.strftime("%H:%M") for t in r["times"]]
+            r["times"] = [t.strftime("%H:%M") for t in r["times"] or []]
         return rows
 
     def lab_results(self, senior_id, test=None):
@@ -450,12 +455,16 @@ class PgRepo:
             "case when d.lab_panel_id is not null then 'lab' when d.finding_id is not null then 'finding' end as result_kind "
             "from documents d left join lab_panels lp on lp.id = d.lab_panel_id "
             "left join findings f on f.id = d.finding_id "
-            "where d.senior_id = %s and d.published_at is not null order by d.published_at desc", senior_id)
+            "where d.senior_id = %s and d.published_at is not null " + _NOT_IN_PERSON +
+            "order by d.published_at desc", senior_id)
 
     def document_file(self, senior_id, document_id):
-        """A published PDF, or None."""
-        return self._one("select file_name, content from documents where id = %s and senior_id = %s "
-                         "and published_at is not null", document_id, senior_id)
+        """A published PDF, or None. PDFs of in-person-only results are never served."""
+        return self._one(
+            "select d.file_name, d.content from documents d "
+            "left join lab_panels lp on lp.id = d.lab_panel_id left join findings f on f.id = d.finding_id "
+            "where d.id = %s and d.senior_id = %s and d.published_at is not null " + _NOT_IN_PERSON,
+            document_id, senior_id)
 
 
 _repo = None
@@ -469,6 +478,7 @@ def get_repo():
 
 
 def now_local_str() -> str:
+    """Local time in Macedonian words for the LLM context, e.g. "сабота, 12 декември 2026, 19:38"."""
     # Europe/Skopje; zoneinfo needs tzdata on Windows, so fall back to UTC+1.
     try:
         from zoneinfo import ZoneInfo

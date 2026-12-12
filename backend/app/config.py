@@ -1,3 +1,5 @@
+"""Settings from environment variables (and backend/.env when present), read once at import."""
+
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,7 +30,7 @@ class Settings:
     # (any value, even a wrong type, returns 200; `speed` does reach OmniVoice), so it takes effect only
     # once VEZILKA forwards it.
     tts_language: str = os.getenv("TTS_LANGUAGE", "mk")
-    # Doctor panel OCR (app/ocr.py): paddleocr-v8 via /ocr, dots.mocr (vision chat) as fallback.
+    # Doctor panel OCR (app/ocr.py): dots.mocr (vision chat) first, paddleocr-v8 via /ocr as fallback.
     ocr_model: str = os.getenv("OCR_MODEL", "dots.mocr")  # vision chat model (/chat/completions)
     ocr_fallback_model: str = os.getenv("OCR_FALLBACK_MODEL", "paddleocr-v8")  # /ocr model
     asr_device: str = os.getenv("ASR_DEVICE", "cpu")

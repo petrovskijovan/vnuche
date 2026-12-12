@@ -48,15 +48,24 @@ def to_wav(url, headers, audio_path, dst):
     r.raise_for_status()
     with tempfile.NamedTemporaryFile(delete=False, suffix=pathlib.Path(audio_path).suffix) as tmp:
         tmp.write(r.content)
+    # Convert to a temporary name first: a failed or interrupted ffmpeg run must not leave a partial
+    # WAV under the final name, because re-runs skip WAVs that already exist.
+    part = dst.with_name(dst.stem + ".part.wav")
     try:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp.name,
-                        "-ac", "1", "-ar", "16000", str(dst)], check=True)
+                        "-ac", "1", "-ar", "16000", str(part)], check=True)
+        os.replace(part, dst)
     finally:
         os.unlink(tmp.name)
+        if part.exists():
+            part.unlink()
 
 
 def main():
     out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "export")
+    missing = [k for k in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY") if not os.environ.get(k)]
+    if missing:
+        sys.exit(f"set {' and '.join(missing)} first (see the usage at the top of export.py)")
     url = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_KEY"]
     headers = {"apikey": key, "Authorization": f"Bearer {key}"}

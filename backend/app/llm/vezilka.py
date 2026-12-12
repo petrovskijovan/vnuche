@@ -1,6 +1,6 @@
-"""Vezilka LLM, assumed to expose an OpenAI-compatible /chat/completions endpoint with `tools`.
+"""VEZILKA gateway LLM (default `qwen4-2`) through its OpenAI-compatible /chat/completions with `tools`.
 
-If the real API differs, only this file changes. Spike A3 decides whether it is used.
+One HTTP client per provider instance; `get_provider` reuses the instance across turns.
 """
 
 import json
@@ -56,6 +56,8 @@ class VezilkaProvider:
                     args = json.loads(tc["function"].get("arguments") or "{}")
                 except json.JSONDecodeError:
                     args = {"_invalid_json": tc["function"].get("arguments")}
+                if not isinstance(args, dict):  # e.g. "null": the pipeline reads args with .get()
+                    args = {}
                 call = ToolCall(tc["function"]["name"], args)
                 result.calls.append(call)
                 outcome = execute(call)
@@ -68,4 +70,4 @@ class VezilkaProvider:
                     "content": json.dumps(outcome.result, ensure_ascii=False, default=str),
                 })
 
-        return result
+        return result  # too many steps: text stays "", the caller falls back to a safe answer

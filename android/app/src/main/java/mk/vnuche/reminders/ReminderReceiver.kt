@@ -44,7 +44,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 ReminderScheduler.scheduleFollowUp(context, slot, ReminderScheduler.REPEAT_MINUTES, repeat = true)
             }
         }
-        val after = maxOf(LocalDateTime.now(), at ?: LocalDateTime.now())
+        val after = ReminderScheduler.searchStart(at, LocalDateTime.now())
         ReminderScheduler.scheduleNext(context, ReminderScheduler.loadMeds(context), after)
     }
 

@@ -53,6 +53,8 @@ def post(url, token, method, path, body=None):
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         sys.exit(f"{method} {path}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
+    except urllib.error.URLError as e:
+        sys.exit(f"{method} {path}: cannot reach {url} ({e.reason}); is the backend running?")
 
 
 def flatten(series, t0, t1):

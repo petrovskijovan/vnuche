@@ -1,9 +1,10 @@
-"""Caregiver page (sensor-plan.md, open question 9): vital-sign charts and live alerts.
+"""Caregiver page (sensor-plan.md, open question 9): vital-sign charts, live alerts, doses taken,
+the doctor's published results and PDFs.
 
 No login required: without a session the page opens as the demo caregiver (CAREGIVER_ID). The
-optional password login (CAREGIVER_PASSWORD) still works and sets a signed HttpOnly cookie. A caregiver sees only seniors linked
-to them with health_access. Alerts show values (decided by the team). Every read of health data
-is logged in caregiver_views (PgRepo).
+optional password login (CAREGIVER_PASSWORD) still works and sets a signed HttpOnly cookie. A
+caregiver sees only seniors linked to them with health_access. Alerts show values (decided by the
+team). Every read of health data is logged in caregiver_views (PgRepo).
 
 Works with the in-memory demo patient too (FixtureRepo), so the demo runs without a database.
 """
@@ -19,7 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.config import settings
-from app.doctor import _sign, _verify
+from app.doctor import _sign, _uuid, _verify
 from app.repo import get_repo
 from app.vitals.features import H, local_hhmm, utc_offset_s
 
@@ -206,7 +207,7 @@ def dose_text(d: dict, name: str) -> tuple[str, int | None]:
     text = f"{name} го зеде {med} во {local_hhmm(d['ts'])}"
     late = None
     try:
-        at = datetime.fromisoformat(d["scheduled"])
+        at = datetime.fromisoformat(d.get("scheduled"))
         sched = at.replace(tzinfo=timezone.utc).timestamp() - utc_offset_s(d["ts"])
         late = int((d["ts"] - sched) // 60)
         text += f", закажан за {at:%H:%M}"
@@ -224,7 +225,7 @@ def doses(senior_id: str, after_id: int = 0, caregiver_id: str = Depends(require
     out = []
     for d in repo.doses_taken(senior_id, after_id):
         text, late = dose_text(d, s["display_name"])
-        out.append({"id": d["id"], "ts": int(d["ts"] * 1000), "medication": d["medication"], "dose": d.get("dose"),
+        out.append({"id": d["id"], "ts": int(d["ts"] * 1000), "medication": d.get("medication"), "dose": d.get("dose"),
                     "scheduled": d.get("scheduled"), "source": d["source"], "text": text,
                     "late_minutes": late if late is not None and late > LATE_MINUTES else None})
     return out
@@ -247,6 +248,7 @@ def documents(senior_id: str, caregiver_id: str = Depends(require_caregiver)):
 @router.get("/caregiver/api/seniors/{senior_id}/documents/{document_id}/file")
 def document_file(senior_id: str, document_id: str, caregiver_id: str = Depends(require_caregiver)):
     _senior(caregiver_id, senior_id)
+    _uuid(document_id)
     repo = get_repo()
     row = repo.document_file(senior_id, document_id)
     if not row:

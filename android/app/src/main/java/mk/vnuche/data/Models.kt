@@ -7,8 +7,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Mirrors backend/app/main.py responses. Unknown fields are ignored. */
+// Mirrors backend/app/main.py requests and responses. Unknown fields are ignored.
 
+/** What the phone should do after a turn ("call_contact", "send_sms", "emergency", ...); [args] by name. */
 @Serializable
 data class VoiceAction(
     val type: String,
@@ -17,6 +18,7 @@ data class VoiceAction(
     fun arg(name: String): String? = (args[name] as? JsonPrimitive)?.contentOrNull
 }
 
+/** Answer of `POST /voice`: what was heard, what to say, and an optional [action]. */
 @Serializable
 data class VoiceResponse(
     val transcript: String = "",
@@ -31,6 +33,7 @@ data class VoiceResponse(
 @Serializable
 data class HistoryItem(val role: String, val text: String, val health: Boolean = false)
 
+/** A family contact from the caregiver, or (with [fromPhone]) one from the phone's address book. */
 @Serializable
 data class Contact(
     val nickname: String,
@@ -47,15 +50,17 @@ data class Contact(
     val displayName: String get() = if (label.isNullOrBlank()) nickname else "$nickname ($label)"
 }
 
+/** One medicine from the doctor's therapy; [ApiClient.deviceConfig] drops entries without a name. */
 @Serializable
 data class Medication(
-    val name: String,
+    val name: String = "",
     val dose: String? = null,
     val purpose: String? = null,
     val times: List<String> = emptyList(), // "08:00"
     val days: List<Int>? = null,           // ISO weekdays 1-7, null = every day
 )
 
+/** The senior: [addressAs] is the vocative used in speech ("баба Вера"); [settings] holds e.g. `tts_rate`. */
 @Serializable
 data class SeniorInfo(
     @SerialName("display_name") val displayName: String,
@@ -63,6 +68,7 @@ data class SeniorInfo(
     val settings: JsonObject = JsonObject(emptyMap()),
 )
 
+/** Answer of `GET /device/config`. */
 @Serializable
 data class DeviceConfig(
     val senior: SeniorInfo,
@@ -70,9 +76,11 @@ data class DeviceConfig(
     val medications: List<Medication> = emptyList(),
 )
 
+/** Body of `POST /pair`. */
 @Serializable
 data class PairRequest(val code: String, @SerialName("fcm_token") val fcmToken: String? = null)
 
+/** Answer of `POST /pair`: the device token is stored encrypted by [SecurePrefs]. */
 @Serializable
 data class PairResponse(
     @SerialName("device_token") val deviceToken: String,
@@ -80,8 +88,10 @@ data class PairResponse(
     @SerialName("senior_id") val seniorId: String,
 )
 
+/** Body of `POST /tts`. */
 @Serializable
 data class TtsRequest(val text: String)
 
+/** Body of `POST /device/doses` ("Го зедов"). */
 @Serializable
 data class DoseReport(val medication: String, val dose: String? = null, val scheduled: String? = null)

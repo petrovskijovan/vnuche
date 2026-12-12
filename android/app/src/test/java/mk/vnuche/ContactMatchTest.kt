@@ -22,6 +22,7 @@ class ContactMatchTest {
             listOf("Чедо", "Čedo", "Chedo"),
             listOf("Ана", "Anna", "Ана"),
             listOf("Џемаил", "Džemail", "Dzhemail"),
+            listOf("Мичел", "Mitchell", "Michel"), // "tch" is matched before "ch"
         )
         for (group in same) {
             val keys = group.map(Translit::key).toSet()

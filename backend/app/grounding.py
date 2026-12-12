@@ -9,7 +9,6 @@ Checks, all computed without the LLM:
 On failure the answer is discarded and the doctor's own note is read verbatim.
 """
 
-import json
 import re
 from dataclasses import dataclass
 
@@ -118,7 +117,3 @@ def check(answer: str, results: list, extra_allowed: str = "") -> GroundingResul
             return fail("low claim without low flag")
 
     return GroundingResult(True)
-
-
-def results_text(results: list) -> str:
-    return json.dumps(results, ensure_ascii=False, default=str)

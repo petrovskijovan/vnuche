@@ -66,6 +66,7 @@ def clean_history(raw, device_unlocked: bool) -> list[dict]:
 
 
 def _run_data_tool(repo, senior_id: str, call: ToolCall):
+    """Run a server-side `data` tool (health records, callback request, dose confirmation)."""
     a = call.args
     match call.name:
         case "get_lab_results":
@@ -88,7 +89,8 @@ def _run_data_tool(repo, senior_id: str, call: ToolCall):
 def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocked: bool,
                 provider_name: str | None = None, phone_contacts: list[str] | None = None,
                 history: list | None = None) -> dict:
-    """`phone_contacts`: names of address-book tiles on the phone's screen; this turn only, not stored.
+    """Run one turn and return the phone's answer (see the module docstring), audited.
+    `phone_contacts`: names of address-book tiles on the phone's screen; this turn only, not stored.
     `history`: the current chat from the phone, [{"role", "text", "health"}], oldest first."""
     t0 = time.perf_counter()
     trace: dict = {"transcript": transcript}
@@ -162,7 +164,7 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
     health_in_history = any(h["health"] for h in history)
     from_history = not data_results and health_in_history and not run.calls
     if data_results or from_history:
-        sources = data_results or [{"chat": [h["text"] for h in history]}] + info_results
+        sources = (data_results or [{"chat": [h["text"] for h in history]}]) + info_results
         g = grounding.check(say, sources, extra_allowed=f'{ctx["local_time"]} {transcript}')
         trace["grounding"] = {"ok": g.ok, "reason": g.reason, "from_history": from_history}
         if not g.ok:
@@ -174,6 +176,7 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
 
 def _finish(repo, senior_id, device_id, trace, t0, say: str, action=None, expects_reply=False,
             health=False) -> dict:
+    """Complete the trace, write the audit record and build the response."""
     trace["say"] = say
     trace["action"] = action
     trace["ms"] = round((time.perf_counter() - t0) * 1000)

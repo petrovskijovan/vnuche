@@ -26,7 +26,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 Debug builds **never dial 194**: `EMERGENCY_NUMBER` is empty, and the app says "Тест режим" instead.
 
-For Macedonian speech, install RHVoice with the Kiko voice on the phone. Without it, Android uses whatever TTS voice is available.
+Speech comes only from OmniVoice through the backend's `/tts` (no on-device TTS). Phrases are cached on the phone; an uncached phrase that the server does not deliver in time is not spoken, and the screen still shows the text.
 
 ## Structure
 
@@ -38,9 +38,9 @@ For Macedonian speech, install RHVoice with the Kiko voice on the phone. Without
 | `home/PhoneActions.kt` | B13 | GSM call; matching what was said to a nickname |
 | `pairing/PairingScreen.kt` | B4 | 6-digit pairing code |
 | `voice/VoiceRecorder.kt` | B8 | 16 kHz WAV in memory; stops on tap, 2 s silence or 15 s |
-| `voice/Speaker.kt` | B11 | On-device mk TTS, interruptible, speed adjustable |
+| `voice/Speaker.kt` | B11 | OmniVoice WAV from `/tts`, cached on disk, interruptible, speed adjustable |
 | `voice/FastPath.kt` | B10 | Local да / не / стоп / повтори / побавно |
-| `data/ApiClient.kt` | B9 | `/voice`, `/device/config`, `/pair` |
+| `data/ApiClient.kt` | B9 | `/voice`, `/tts`, `/device/config`, `/device/doses`, `/pair` |
 | `data/SecurePrefs.kt` | B4 | Device token encrypted with an Android Keystore key |
 
 `TODO(Bxx)` comments mark the next task for each spot.

@@ -113,9 +113,10 @@ def evaluate(people, preds):
         last: dict[str, float] = {}
         for k in np.flatnonzero(y == 0):
             for c in pr[k]:
+                # same as detector.run: the cooldown restarts only when an alert is actually sent
                 if ts[k] - last.get(c, -1e18) >= COOLDOWN.get(c, H):
                     false_alerts += 1
-                last[c] = ts[k]
+                    last[c] = ts[k]
     tp = np.diag(conf).astype(float)
     prec = tp / np.maximum(conf.sum(0), 1)
     rec = tp / np.maximum(conf.sum(1), 1)

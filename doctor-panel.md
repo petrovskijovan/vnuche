@@ -1,6 +1,6 @@
 # Doctor panel (D2): simple version
 
-Status: draft, 2026-12-12, **demo mode** (no consent, RLS or view logging; demo data only). Replaces nothing in `launcher-decisions.md`; it narrows task D2 in
+Status: built as `/doctor` (`app/doctor.py`); written 2026-12-12 as a draft, **demo mode** (no consent, RLS or view logging; demo data only). Replaces nothing in `launcher-decisions.md`; it narrows task D2 in
 `launcher-tasks.md`. Items marked **[CONFIRM]** are defaults chosen to keep it simple; change them if needed.
 
 ## Goal
@@ -11,7 +11,7 @@ publishes. Published results are visible to the patient (by voice) and to the pa
 
 ## Screens
 
-1. **Login**: Supabase magic link, role `doctor` (D1).
+1. **Login**: Supabase magic link, role `doctor` (D1). As built: `DOCTOR_PASSWORD` or `DOCTOR_AUTO_LOGIN=1`, no magic links.
 2. **Patient list**: only the doctor's own patients (`doctor_patients`).
 3. **Patient page = input page**, two parts side by side:
 

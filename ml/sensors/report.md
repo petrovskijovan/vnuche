@@ -1,5 +1,8 @@
 # Vitals model comparison (2026-12-12 15:49)
 
+Note: `train.py` now restarts the cooldown only on a sent alert (as `detector.run` does). The false/day
+numbers below predate that fix and are slightly low; rerun `train.py --deploy none` to refresh them.
+
 Synthetic data from `ml/sensors/sim.py`: 60 training and 20 test people (different people), 30 days each, one window every 15 min. Model alert = most likely class if not `normal` and probability >= 0.5.
 
 - **window F1**: macro F1 over the 8 classes, per window (unscored windows left out).

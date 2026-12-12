@@ -17,6 +17,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** A non-2xx backend answer ([code] 401 also means "not paired"). An IOException, so callers catch one type. */
 class ApiException(val code: Int, message: String) : IOException("HTTP $code: $message")
 
 /**
@@ -27,7 +28,9 @@ class ApiClient(
     private val baseUrl: String,
     private val tokenProvider: () -> String?,
 ) {
-    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    // coerceInputValues: a JSON null for a field with a default (say, transcript, times, settings)
+    // takes the default instead of failing the whole response.
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -47,8 +50,8 @@ class ApiClient(
             body
         }
 
-    /** One voice turn. Send [wav] (16 kHz mono PCM16 WAV) or, for testing, [text]. */
     /**
+     * One voice turn. Send [wav] (16 kHz mono PCM16 WAV) or, for testing, [text].
      * [phoneContacts]: display names of the address-book tiles shown on screen ("Често"), so ASR and
      * the LLM know them. Names only, never numbers; the backend uses them for this turn and stores nothing.
      * [history]: the current chat, oldest first, so "јави му се" knows who; also used for this turn only.
@@ -87,9 +90,12 @@ class ApiClient(
         }
     }
 
+    /** Senior, family contacts and medications set by the caregiver and doctor. */
     suspend fun deviceConfig(): DeviceConfig = withContext(Dispatchers.IO) {
         val req = authed(Request.Builder().url("$baseUrl/device/config").get()).build()
-        json.decodeFromString<DeviceConfig>(execute(req))
+        val cfg = json.decodeFromString<DeviceConfig>(execute(req))
+        // A medicine without a name cannot be reminded, shown or reported: drop it, keep the rest.
+        cfg.copy(medications = cfg.medications.filter { it.name.isNotBlank() })
     }
 
     /** "Го зедов": the caregiver page shows the medicine. [scheduled] is the local dose time, ISO. */
@@ -98,6 +104,7 @@ class ApiClient(
         execute(authed(Request.Builder().url("$baseUrl/device/doses").post(body)).build())
     }
 
+    /** Exchanges the 6-digit code from the family web app for a device token. No auth header. */
     suspend fun pair(code: String, fcmToken: String? = null): PairResponse = withContext(Dispatchers.IO) {
         val body = json.encodeToString(PairRequest(code, fcmToken)).toRequestBody("application/json".toMediaType())
         val req = Request.Builder().url("$baseUrl/pair").post(body).build()

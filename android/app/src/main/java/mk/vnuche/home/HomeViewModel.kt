@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,10 +41,9 @@ import mk.vnuche.data.VoiceResponse
 import mk.vnuche.voice.Earcon
 import mk.vnuche.voice.FastPath
 import mk.vnuche.voice.VoiceRecorder
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 
+/** What the voice assistant is doing now; drives the mic button and the "thinking" bubble. */
 enum class Phase { IDLE, LISTENING, THINKING, SPEAKING }
 
 /** Screens of the redesign (design/baba-vero-dizajn): 1/1b HOME, 2 MEDS, 3 RECORDING, 4 CHAT. */
@@ -55,6 +55,7 @@ sealed interface ChatAction {
     data class Call(val contact: Contact) : ChatAction { override val label = "Повикај сега" }
 }
 
+/** One bubble of the chat (screen 4). [id] is the LazyColumn key. */
 data class ChatMessage(
     val id: Long,
     val fromUser: Boolean,
@@ -66,8 +67,10 @@ data class ChatMessage(
     val health: Boolean = false,
 )
 
+/** The call (3 s) or SOS (5 s) countdown shown by [CountdownOverlay]; [label] is who gets called. */
 data class Countdown(val label: String, val secondsLeft: Int, val isSos: Boolean)
 
+/** Everything the screens draw. One immutable snapshot, updated only through [HomeViewModel]. */
 data class HomeUi(
     val paired: Boolean,
     val phase: Phase = Phase.IDLE,
@@ -75,8 +78,7 @@ data class HomeUi(
     val contacts: List<Contact> = emptyList(),
     /** Most called people from the phone's own call log, not already in [contacts]. */
     val frequent: List<Contact> = emptyList(),
-    val nextReminder: String? = null,
-    val heard: String = "",
+    /** The last line spoken aloud, for "повтори". */
     val said: String = "",
     val countdown: Countdown? = null,
     val pairingError: String? = null,
@@ -106,6 +108,11 @@ private sealed interface Pending {
     data class ChooseContact(val options: List<Contact>, val sms: String? = null) : Pending
 }
 
+/**
+ * State and logic of the whole launcher UI: pairing, config, dose reminders, the voice turn
+ * (record, `/voice`, act), the yes/no follow-ups, call and SOS countdowns. All state changes run on
+ * the main thread; blocking work (recording, address book, network) is moved to Dispatchers.IO.
+ */
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx: Context get() = getApplication()
     private val c = ctx.container
@@ -121,6 +128,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Whole address book, most called first (PhoneContacts); stays on the phone. */
     private var phoneBook: List<Contact> = emptyList()
     private var prefetchJob: Job? = null
+    private var configJob: Job? = null
     private var medications: List<Medication> = emptyList()
     private var nextMessageId = 0L
 
@@ -200,18 +208,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ config (B6)
 
-    private fun loadConfig() = viewModelScope.launch {
+    /** Loads config, then the address book. Skipped while a load runs (init and onResume both call it). */
+    private fun loadConfig() {
+        if (configJob?.isActive == true) return
+        configJob = viewModelScope.launch { loadConfigNow() }
+    }
+
+    private suspend fun loadConfigNow() {
         runCatching { c.api.deviceConfig() }.onSuccess { cfg ->
             (cfg.senior.settings["tts_rate"] as? JsonPrimitive)?.floatOrNull?.let { c.speaker.rate = it }
             medications = cfg.medications
             ReminderScheduler.reschedule(ctx, cfg.medications)
             refreshDoses()
             _ui.update {
-                it.copy(
-                    addressAs = cfg.senior.addressAs,
-                    contacts = cfg.contacts,
-                    nextReminder = nextReminder(cfg.medications, LocalDateTime.now()),
-                )
+                it.copy(addressAs = cfg.senior.addressAs, contacts = cfg.contacts)
             }
         }
         // TODO(B6): cache config in Room so photo tiles work offline after a restart.
@@ -280,11 +290,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     wav, null, deviceUnlocked(), _ui.value.frequent.map { Translit.toCyrillic(it.displayName) },
                     history = chatHistory(),
                 )
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e // "Заврши" or a new tap: no "no internet" line after the turn was cancelled
+            } catch (_: Exception) {
                 say("Немам врска со интернет. Притиснете ја сликата за да се јавите.")
                 return@launch
             }
-            _ui.update { it.copy(heard = resp.transcript) }
             if (resp.transcript.isNotBlank()) {
                 addMessage(ChatMessage(nextMessageId++, fromUser = true, text = resp.transcript, voiceSeconds = wavSeconds(wav)))
             }
@@ -420,7 +431,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Listens for the yes/no answer as soon as the current turn finishes. */
     private suspend fun listenAfterThisTurn() {
         val current = currentCoroutineContext()[Job]
-        viewModelScope.launch { current?.join(); startTurn() }
+        viewModelScope.launch {
+            current?.join()
+            if (current?.isCancelled != true) startTurn() // not after "Заврши" or an interrupting tap
+        }
     }
 
     private suspend fun answerPending(p: Pending, yes: Boolean) {
@@ -436,9 +450,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Photo tiles call directly: works offline, no voice needed. */
-    fun onContactTap(contact: Contact) {
-        viewModelScope.launch { callWithCountdown(contact) }
-    }
+    fun onContactTap(contact: Contact) = callWithCountdown(contact)
 
     private fun callWithCountdown(contact: Contact) {
         countdownJob?.cancel()
@@ -466,7 +478,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private fun startSos(critical: Boolean) {
         countdownJob?.cancel()
         countdownJob = viewModelScope.launch {
-            val who = if (critical) "Брзата помош" else "Вашите блиски"
+            val who = if (critical) SOS_AMBULANCE else SOS_FAMILY
             val line = launch { c.speaker.speak(sosLine(who), maxWaitMs = COUNTDOWN_VOICE_WAIT_MS) }
             for (s in 5 downTo 1) {
                 _ui.update { it.copy(countdown = Countdown(who, s, isSos = true)) }
@@ -535,12 +547,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         /** Countdown lines are prefetched; an uncached one may wait this long, then the countdown runs silent. */
         private const val COUNTDOWN_VOICE_WAIT_MS = 1500L
 
+        /** Who the SOS countdown names: the emergency number (critical) or the emergency contacts. */
+        private const val SOS_AMBULANCE = "Брзата помош"
+        private const val SOS_FAMILY = "Вашите блиски"
+
         private fun callLine(contact: Contact) = "Се јавувам на ${Translit.toCyrillic(contact.displayName)}."
         private fun sosLine(who: String) = "За 5 секунди ги викам $who. Притиснете откажи ако не треба."
 
         /** Spoken without the network: cached ahead of time. */
         private val FIXED_PHRASES = listOf(
-            sosLine("Вашите блиски"), sosLine("Брзата помош"),
+            sosLine(SOS_FAMILY), sosLine(SOS_AMBULANCE),
             "Откажано.", "Добро.", "Добро, откажано.", "Добро, ќе зборувам побавно.",
             "Не Ве слушнав. Притиснете го копчето и зборувајте.",
             "Немам врска со интернет. Притиснете ја сликата за да се јавите.",
@@ -548,17 +564,5 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             "Тоа уште не го знам да го направам.",
             "Добро, не ја испратив.",
         )
-
-        /** "Во 20:00: Метформин (за шеќер)" — next dose today, else the first one tomorrow. */
-        fun nextReminder(meds: List<Medication>, now: LocalDateTime): String? {
-            fun dosesOn(day: LocalDate) = meds
-                .filter { m -> m.days == null || day.dayOfWeek.value in m.days }
-                .flatMap { m -> m.times.mapNotNull { t -> runCatching { LocalTime.parse(t) }.getOrNull()?.let { it to m } } }
-            val today = dosesOn(now.toLocalDate()).filter { it.first.isAfter(now.toLocalTime()) }.minByOrNull { it.first }
-            val (time, med) = today ?: dosesOn(now.toLocalDate().plusDays(1)).minByOrNull { it.first } ?: return null
-            val purpose = med.purpose?.let { " ($it)" }.orEmpty()
-            val prefix = if (today != null) "Во" else "Утре во"
-            return "$prefix ${"%02d:%02d".format(time.hour, time.minute)}: ${med.name}$purpose"
-        }
     }
 }

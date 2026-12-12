@@ -1,7 +1,7 @@
 """Apply one migration file in a single transaction.
 
 Run from backend/:  .venv/Scripts/python -m scripts.migrate 003_doctor_panel.sql
-Migrations are written to be safe to re-run (if not exists) from 003 on; 001 is not.
+Migrations from 002 on are safe to re-run (if not exists); 001 is not.
 """
 
 import os
@@ -13,6 +13,8 @@ from dotenv import load_dotenv
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m scripts.migrate <file in migrations/>")
     load_dotenv(".env")
     path = Path("migrations") / sys.argv[1]
     sql = path.read_text(encoding="utf-8")

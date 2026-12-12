@@ -119,3 +119,6 @@ Replay wipes her vitals, uploads 30 normal days as history, then plays the scena
 3. FCM push to a caregiver phone (`events` kind `vitals_alert` is ready for it).
 4. Retrain with `backend/.venv/Scripts/python ml/sensors/train.py` after any change to
    `features.py` (the backend refuses a model whose feature list differs and falls back to rules).
+5. `report.md` false/day numbers predate the cooldown fix in `train.py` (slightly low); rerun
+   `train.py --deploy none` to refresh them.
+6. Known bug: `sim.random_events` crashes with `--days` < 19.

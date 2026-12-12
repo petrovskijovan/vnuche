@@ -33,10 +33,13 @@ class VoiceRecorder {
     fun record(onLevel: (Float) -> Unit = {}): ByteArray? {
         stopRequested.set(false)
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(minBuf, FRAME * 2 * 4),
-        )
+        // Throws if the permission was revoked or the mic is unavailable: treat as "heard nothing".
+        val rec = runCatching {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(minBuf, FRAME * 2 * 4),
+            )
+        }.getOrNull() ?: return null
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
             return null
@@ -49,7 +52,8 @@ class VoiceRecorder {
         var speechStarted = false
         var silentFrames = 0
         try {
-            rec.startRecording()
+            // A recorder that cannot start must not crash the launcher; the caller says "Не Ве слушнав".
+            try { rec.startRecording() } catch (_: IllegalStateException) { return null }
             while (!stopRequested.get()) {
                 val n = rec.read(frame, 0, FRAME)
                 if (n <= 0) break

@@ -41,6 +41,8 @@ object ReminderScheduler {
     /** Follow-ups for doses older than this are dropped (e.g. a snooze chain left overnight). */
     private const val MAX_LATE_HOURS = 6L
     private const val LOOKAHEAD_DAYS = 8L
+    /** A late due-alarm still catches doses that fell due this many minutes after it ([searchStart]). */
+    private const val CATCH_UP_MINUTES = 60L
 
     private const val PREFS = "vnuche_reminders"
     private const val KEY_MEDS = "meds"
@@ -94,6 +96,15 @@ object ReminderScheduler {
         }
         return null
     }
+
+    /**
+     * Where to look for the next dose after the alarm for [at] fired at [now]. An inexact alarm can
+     * arrive minutes late; searching from [at] (not [now]) keeps a dose that fell due in between, and
+     * its alarm, set in the past, fires at once. Older than [CATCH_UP_MINUTES] (clock moved, missing
+     * time) the search starts at [now] instead, so one late alarm never replays a whole day.
+     */
+    internal fun searchStart(at: LocalDateTime?, now: LocalDateTime): LocalDateTime =
+        if (at != null && at.isAfter(now.minusMinutes(CATCH_UP_MINUTES))) at else now
 
     /** Untaken doses of the still-current schedule at exactly [at]. */
     internal fun slotsAt(context: Context, at: LocalDateTime, medName: String? = null): List<DoseSlot> {

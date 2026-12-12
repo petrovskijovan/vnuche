@@ -1,6 +1,6 @@
 # Sensor data and vital-sign alerts: plan
 
-Status: plan only, nothing built yet. Written 2026-12-12 (day 3 of the build window that started
+Status: original draft, now built; decisions and what was built are in `sensor-plan.md`. Written 2026-12-12 (day 3 of the build window that started
 2026-12-10). Read `CLAUDE.md`, `launcher-decisions.md` and `launcher-tasks.md` first; this file adds a
 feature to them and does not re-decide anything settled there. The roadmap section "Phase 3: smart watch
 and home health devices" in `propsals/vnuche-zdravje-proposal.md` is the product source; this plan

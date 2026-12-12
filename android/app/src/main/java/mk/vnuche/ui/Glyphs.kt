@@ -9,10 +9,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 
-/** Hand-drawn icons, so the app needs no icon library and no emoji font. */
+// Hand-drawn icons, so the app needs no icon library and no emoji font.
 
+/** Microphone: rounded body, U-shaped holder and stand. */
 @Composable
 fun MicGlyph(modifier: Modifier, color: Color = Color.White) = Canvas(modifier) {
     val w = size.width
@@ -34,6 +34,7 @@ fun MicGlyph(modifier: Modifier, color: Color = Color.White) = Canvas(modifier) 
     drawLine(color, Offset(w * 0.32f, h * 0.94f), Offset(w * 0.68f, h * 0.94f), stroke, StrokeCap.Round)
 }
 
+/** Rounded square: "stop recording / send". */
 @Composable
 fun StopGlyph(modifier: Modifier, color: Color = Color.White) = Canvas(modifier) {
     val s = size.minDimension * 0.7f
@@ -42,20 +43,6 @@ fun StopGlyph(modifier: Modifier, color: Color = Color.White) = Canvas(modifier)
         cornerRadius = CornerRadius(s * 0.2f),
     )
 }
-
-/** Capsule split in two colours: the medication reminder marker. */
-@Composable
-fun PillGlyph(modifier: Modifier, left: Color = Color.White, right: Color = Color.White.copy(alpha = 0.6f)) =
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height * 0.46f
-        val top = (size.height - h) / 2
-        val r = CornerRadius(h / 2)
-        drawRoundRect(right, topLeft = Offset(0f, top), size = Size(w, h), cornerRadius = r)
-        clipRect(right = w / 2) {
-            drawRoundRect(left, topLeft = Offset(0f, top), size = Size(w, h), cornerRadius = r)
-        }
-    }
 
 /** Three bouncing dots while the assistant thinks; [phase] runs 0..1. */
 @Composable

@@ -16,9 +16,11 @@ import kotlin.math.exp
  * called by each person (call log, last 90 days). Used to show "Често" tiles and to resolve voice
  * calls to people the caregiver did not add.
  *
- * Privacy: everything stays on the phone. Names, numbers and the call log are never sent to the
- * backend or to the language model; the model only returns the name as spoken and the phone
- * matches it here.
+ * Privacy: numbers and the call log never leave the phone. Only the display names of the "Често"
+ * tiles on screen go with each /voice turn (ASR hints and LLM contacts, not stored); the model
+ * returns the name as spoken and the phone matches it to a number here.
+ *
+ * Every read checks its permission first and returns empty/null without it.
  */
 object PhoneContacts {
 
@@ -30,6 +32,7 @@ object PhoneContacts {
     private const val HALF_LIFE_DAYS = 14.0
     private const val MAX_CALLS = 1000
 
+    /** All address-book entries with a number, ranked; empty without READ_CONTACTS. Call off the main thread. */
     fun load(context: Context): List<Ranked> {
         val cr = context.contentResolver
         val calls = if (granted(context, Manifest.permission.READ_CALL_LOG)) callScores(cr) else emptyMap()
@@ -42,7 +45,8 @@ object PhoneContacts {
     /**
      * The newest call of the asked kind from the call log, for "кој ме барал" / "врати повик".
      * [which]: "missed" (missed or rejected), "incoming" (answered), anything else = the last call.
-     * The name is the call log's cached name, else the address-book name, else null (unknown number).
+     * The name is the call log's cached name, or empty for an unknown number (the caller then looks
+     * the number up in the address book). Null without READ_CALL_LOG or when no such call exists.
      */
     fun lastCall(context: Context, which: String): Contact? {
         if (!granted(context, Manifest.permission.READ_CALL_LOG)) return null

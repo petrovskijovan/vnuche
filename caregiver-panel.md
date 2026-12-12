@@ -1,6 +1,7 @@
 # Caregiver panel (D3): plan
 
-Status: plan only. Written 2026-12-12 (day 3). Read `CLAUDE.md`, `launcher-decisions.md`,
+Status: built in the backend as `/caregiver` (`app/caregiver.py`, `app/static/caregiver.html`); `CLAUDE.md` describes
+what it does now. Written 2026-12-12 (day 3). Read `CLAUDE.md`, `launcher-decisions.md`,
 `launcher-tasks.md` (D3, C9, C11) and `doctor-panel.md` first. This file does not re-decide what
 is settled there. Sensor data comes from `sensors-plan.md`, which another agent is building now.
 

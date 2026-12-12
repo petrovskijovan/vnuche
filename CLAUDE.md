@@ -19,9 +19,9 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 62 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/`, `/download`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 78 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
-| `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
+| `web/` | Holds only `hackathon-deployment-plan.pdf`. The caregiver page and doctor panel live in the backend (`/caregiver`, `/doctor`). | No code |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
 
 ## Backend
@@ -37,10 +37,12 @@ Read these before larger work:
   lists `qwen4-2`), `whisper` / `moonshine-base` / `moonshine-tiny` (`/audio/transcriptions`;
   Moonshine rejects `language=mk`), `omnivoice` (`/audio/speech`, Macedonian TTS), `dots.mocr` and
   `paddleocr-v8` (OCR), `gliner-ner` (personal-data detection), `qwen3-embedding-0.6b`.
-- LLM providers in `app/llm/`: Vezilka `qwen4-2` (default; spike 92–96% tool accuracy, p50 ~1 s,
-  `enable_thinking: false`) and Claude (`claude-opus-5-5`) as fallback.
+- LLM providers in `app/llm/`: Vezilka `qwen4-2` (default via `LLM_PROVIDER` in `render.yaml`/`.env`;
+  the code default is `claude`; spike 92–96% tool accuracy, p50 ~1 s, `enable_thinking: false`) and
+  Claude (`claude-opus-5-5`) as fallback.
 - ASR: `app/asr.py` uses the gateway `whisper` by default (`ASR_BACKEND=local` for faster-whisper).
-  TTS: `app/tts.py` + `POST /tts` (OmniVoice WAV); the phone plays it and falls back to on-device TTS.
+  TTS: `app/tts.py` + `POST /tts` (OmniVoice WAV). The phone has no on-device fallback: an uncached
+  phrase that misses its deadline (12 s, 1.5 s for countdown lines) is not spoken; the screen shows text.
 - Voice turn end to end (audio -> Whisper -> Qwen -> action) takes about 4 s.
 - `app/safety.py` also flags any mention of the chest or breathing as urgent, because ASR garbles
   distressed speech.
@@ -51,17 +53,20 @@ Read these before larger work:
   Session pooler URI (the direct `db.<ref>.supabase.co` host is IPv6-only and fails here).
   With it set the backend uses `PgRepo`; tests always use `FixtureRepo`.
 - Doctor panel: `app/doctor.py` + `app/static/doctor.html`, served at `/doctor` (plain HTML/JS, no
-  build). Demo login: `DOCTOR_PASSWORD` in `.env`, signed HttpOnly cookie, demo doctor `DOCTOR_ID`.
+  build). Demo login: `DOCTOR_PASSWORD` in `.env`, signed HttpOnly cookie, demo doctor `DOCTOR_ID`;
+  `DOCTOR_AUTO_LOGIN=1` (default, also on Render) signs in the demo doctor on open (demo data only).
   Medicines write `medications` (phone reminders) + `therapy` (read aloud), removal stops both from
   today. Labs/findings/notes are drafts until "Објави"; PDFs (max 10 MB) live in `documents.content`
-  (bytea, not Storage). Migration `003_doctor_panel.sql` (002 is vitals); apply with
-  `.venv/Scripts/python -m scripts.migrate <file>`. Needs `DATABASE_URL` (503 on fixtures).
+  (bytea, not Storage). A PDF attached to a lab panel or finding is published only with that result;
+  a standalone PDF is published on its own. Ids that are not UUIDs get 404. Migration
+  `003_doctor_panel.sql` (002 is vitals); apply with `.venv/Scripts/python -m scripts.migrate <file>`
+  (no argument prints usage; 002 and 003 are safe to re-run, 001 is not). Needs `DATABASE_URL` (503 on fixtures).
 - OCR (`app/ocr.py`, `POST /doctor/api/patients/{id}/ocr`, plan in `ocr-plan.md`): PDF text layer,
   else `dots.mocr` with `paddleocr-v8` as fallback, then Qwen fills the lab/finding form; stores
   nothing. Eval: `.venv/Scripts/python -m scripts.ocr_check` on `samples/ocr/` (text PDF and scan
   100%, phone photo 0%: dots shifts table rows, so OCR results always warn to compare each row).
 - Seed demo data: `.venv/Scripts/python -m scripts.seed_demo` (idempotent; баба Вера, a demo doctor
-  auth user without a password, and a device row for `dev-token-baba-vera`; revoke it before real data).
+  auth user without a password (signs in with `DOCTOR_PASSWORD` or auto-login, no magic links), and a device row for `dev-token-baba-vera`; revoke it before real data).
 - Vitals (`app/vitals/`, `app/caregiver.py`, migration `002_vitals.sql`): `POST /device/vitals`
   ingests readings and runs rules (`rules.py`, published thresholds) + the HGB model
   (`app/vitals/model.joblib`, from `ml/sensors/train.py`; scikit-learn is pinned because the model is a
@@ -69,10 +74,12 @@ Read these before larger work:
   opens WITHOUT login as the demo caregiver `CAREGIVER_ID` (team decision; anyone with the URL sees
   her vitals), works on fixtures too. It also shows an overview, the doctor's published results
   (`/caregiver/api/seniors/{id}/health`; in-person-only results without values) and published PDFs
-  (last 7 days open, older folded). The doctor can delete any uploaded PDF, published or not.
+  (last 7 days open, older folded). A PDF attached to an in-person-only result is never shown or served
+  there. The doctor can delete any uploaded PDF, published or not.
   Taken doses: the phone's "Го зедов" (`DoseReportWorker`, WorkManager, retries offline) posts
   `/device/doses` (medication, dose, local scheduled time; deduped per scheduled dose); voice
-  confirmations land the same way. Stored as `events` kind `med_taken`; the page polls
+  confirmations land the same way (a spoken "го зедов лекот" without a name is stored with
+  `medication` null and shown as "лекот"/"Лек"). Stored as `events` kind `med_taken`; the page polls
   `/caregiver/api/seniors/{id}/doses` and shows green "Земен лек" cards + a toast in the feed
   (amber when > 30 min late), plus a "Лекови денес" box above the sensors: one chip per reminder
   time today (taken / late / not confirmed 30+ min after / still to come), matched by medicine name
@@ -84,7 +91,9 @@ Read these before larger work:
 - Medical words (`app/medterms.py`): everyday words and report names/abbreviations (шеќер = Глукоза = GLU,
   лош холестерол = LDL, бубрези = креатинин, штитна = TSH, ...). `app/healthdata.py` uses them for
   `get_lab_results(test)` (matching values, `what_it_is`, the doctor's sentences that mention it; an
-  unknown or general name returns everything, never an empty list) and `get_vitals` (latest blood
+  unknown or general name returns everything whenever the name filter keeps no values, never an empty
+  list; 1–2-letter abbreviations such as K, Na, Fe, TA, SE, Hb match only when capitalized, so Latin "na"/"se"
+  stay ordinary words) and `get_vitals` (latest blood
   pressure, pulse, oxygen + 7-day averages). Grounding accepts the everyday words; ASR gets them as hints.
 - `/pair` is rate limited in memory (5/min per client, 30/min total); fine for one instance only.
 - Deploy: Render Blueprint `render.yaml` (repo root) builds `backend/Dockerfile` in Frankfurt on the
@@ -108,12 +117,16 @@ Read these before larger work:
   Red is reserved for SOS. Large text, high contrast: users are elderly.
 - Voice: OmniVoice only (`voice/Speaker.kt`), no on-device TextToSpeech. Phrases are cached on disk
   by text; countdown/offline lines are prefetched after config load. The gateway accepts only
-  `voice: ""` (every named voice returns 500). Default voice (user decision): no voice design is sent,
-  so each phrase gets a random speaker, but it sounds Macedonian. Designed voices (`TTS_VOICE`, sent as
-  `instructions`, e.g. "male, low pitch") keep one speaker but sounded Russian. The gateway drops
-  `ref_audio`, `seed`, and rejects "macedonian accent". The backend sends `language: "mk"`
-  (`TTS_LANGUAGE`), but the LiteLLM gateway drops it today (any value or type returns 200, while `speed`
-  reaches OmniVoice and is type-checked), so it works only once VEZILKA forwards it. Changing `TTS_VOICE` means bumping
+  `voice: ""` (every named voice returns 500). Default voice (user decision): `TTS_VOICE` is empty, so
+  no voice design is sent; that sounded the most Macedonian. Designed voices (`TTS_VOICE`, sent as
+  `instructions`, e.g. "male, low pitch") sounded Russian. Output is deterministic per input text (same
+  text, same audio; no random speaker per request); the accent (Macedonian or Russian-sounding) depends
+  on the text itself. Some inputs give broken audio (e.g. all-lowercase "здраво јас сум јован" without
+  punctuation: DC offset, no speech), and the gateway once returned HTTP 200 with a non-WAV body. The
+  gateway drops `ref_audio`, `seed`, and rejects "macedonian accent". The backend sends `language: "mk"`
+  (`TTS_LANGUAGE`), but the gateway drops it (verified 2026-12-12: byte-identical output for none, mk,
+  bg, ru, en, "Macedonian" and via `extra_body`; `speed` does change it), so it works only once VEZILKA
+  forwards it. Changing `TTS_VOICE` means bumping
   `VOICE_VERSION` in `Speaker.kt` so phones drop cached phrases.
 - Phone contacts (`data/PhoneContacts.kt`, READ_CONTACTS + READ_CALL_LOG): address book ranked by
   call log (90 days, 14-day half-life). Shown as "Често" tiles and used when a spoken name matches no
@@ -138,6 +151,8 @@ Read these before larger work:
   because periodic work has a 15-min floor; Doze can defer runs). It re-arms dose reminders and posts
   "Нова терапија од лекарот" for medicines not in `TherapyStore`'s seen set (key name|dose|times; the
   first run only seeds). Names hidden on the lock screen. Started in `VnucheApp.onCreate`.
+- Dose alarms: a late alarm (no exact-alarm access) also fires doses that fell due in the last 60 min.
+  Nothing in the app asks for exact-alarm access yet, so on API 34+ reminders can be minutes late.
 - Demo APK: `./gradlew assembleDemo -PvnucheDemoApiUrl=https://...` (demo token, never dials 194).
 
 ## Rules

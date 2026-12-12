@@ -1,12 +1,14 @@
 package mk.vnuche.home
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.telephony.SmsManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import mk.vnuche.data.Contact
 import mk.vnuche.util.Translit
@@ -22,7 +24,13 @@ object PhoneActions {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
         val action = if (granted) Intent.ACTION_CALL else Intent.ACTION_DIAL
-        context.startActivity(Intent(action, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // fromParts encodes '#' and other characters that Uri.parse("tel:...") would cut off.
+        val intent = Intent(action, Uri.fromParts("tel", phone, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("PhoneActions", "no app can place calls", e) // e.g. a tablet without telephony
+        }
     }
 
     /**

@@ -7,7 +7,7 @@ A helper (grandchild) holds the phone. The senior sees one large phrase per scre
 - 25 health phrases
 - 6 free-speech questions
 
-Read-aloud prompts appear in a different random order for each speaker. The free-speech questions come last.
+Read-aloud prompts appear in a different random order for each speaker. The free-speech questions come last and tell the speaker not to say names or addresses.
 
 ## Setup (about 10 minutes)
 
@@ -42,6 +42,6 @@ $env:SUPABASE_SERVICE_KEY = "..."
 python export.py export
 ```
 
-This writes `export/audio/*.wav` (16 kHz mono) and `export/metadata.csv`, which loads directly as a Hugging Face `audiofolder` dataset. Free-speech clips without a transcript go to `export/untranscribed.tsv`.
+This writes `export/audio/*.wav` (16 kHz mono) and `export/metadata.csv`, which loads directly as a Hugging Face `audiofolder` dataset. It is safe to re-run after a failure: each clip is written as `.part.wav` and then renamed. Free-speech clips without a transcript go to `export/untranscribed.tsv`.
 
 Split train and test **by speaker, not by clip**. The 20-senior held-out test set must never appear in training.

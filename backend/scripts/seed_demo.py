@@ -4,8 +4,8 @@ Run from backend/:  .venv/Scripts/python -m scripts.seed_demo
 Idempotent: it deletes the demo senior (cascades to her rows) and inserts everything again.
 
 It also creates:
-- a demo doctor as a Supabase auth user without a password (cannot log in; the doctor panel
-  creates real doctors through magic links),
+- a demo doctor as a Supabase auth user without a password (the doctor panel signs in as this
+  doctor, DOCTOR_ID, with DOCTOR_PASSWORD or auto-login; Supabase auth itself is not used),
 - a demo caregiver "Марија Стојановска" (same kind of auth user) linked to her with health
   access, for the caregiver page at /caregiver (CAREGIVER_PASSWORD),
 - a device for the debug token `dev-token-baba-vera`, so debug builds work against this database.

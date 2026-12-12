@@ -50,6 +50,7 @@ class DoseStore(context: Context) {
     }
 }
 
+/** Pure dose-schedule rules shared by the home screen, the meds screen and the reminders. */
 object Doses {
     /** Today's doses only, earliest first. */
     fun today(meds: List<Medication>, date: LocalDate, taken: Set<String>): List<DoseSlot> =

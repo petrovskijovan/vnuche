@@ -13,6 +13,7 @@ import mk.vnuche.container
 import mk.vnuche.data.ApiException
 import mk.vnuche.reminders.ReminderScheduler
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Checks the backend for therapy the doctor added, also while the app is closed.
@@ -21,7 +22,8 @@ import java.util.concurrent.TimeUnit
  * and, when a medicine appears that the phone has not seen before, posts "Нова терапија од лекарот".
  *
  * PeriodicWorkRequest cannot run more often than every 15 minutes, so each run enqueues the next
- * one-time run (APPEND_OR_REPLACE on one unique name: the chain survives a failed run). Doze can
+ * one-time run (APPEND_OR_REPLACE on one unique name). Every run returns success, because a failed
+ * run would also fail the run appended to it; [start] on app launch revives a broken chain. Doze can
  * still defer a run to the next maintenance window. WorkManager keeps the chain across reboots.
  */
 class TherapyCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -33,6 +35,12 @@ class TherapyCheckWorker(context: Context, params: WorkerParameters) : Coroutine
             Log.w(TAG, "therapy check failed: ${e.code}")
         } catch (e: java.io.IOException) {
             Log.w(TAG, "therapy check offline: ${e.message}")
+        } catch (e: CancellationException) {
+            throw e // stopped by WorkManager; it reruns this work later
+        } catch (e: Exception) {
+            // E.g. a config the app cannot parse. Must not fail: the next run is appended to this
+            // one, and a failed run would fail the whole chain until the app is opened again.
+            Log.w(TAG, "therapy check error", e)
         } finally {
             enqueue(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE, delayMinutes = INTERVAL_MINUTES)
         }

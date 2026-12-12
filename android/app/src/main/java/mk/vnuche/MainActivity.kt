@@ -23,6 +23,10 @@ import mk.vnuche.home.HomeViewModel
 import mk.vnuche.pairing.PairingScreen
 import mk.vnuche.ui.VnucheTheme
 
+/**
+ * The launcher's only activity (HOME intent). Asks for runtime permissions on start and shows the
+ * screen [HomeViewModel] selects, with the call / SOS countdown drawn above it. Back does nothing.
+ */
 class MainActivity : ComponentActivity() {
     private val vm: HomeViewModel by viewModels()
 

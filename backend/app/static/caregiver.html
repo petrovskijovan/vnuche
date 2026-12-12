@@ -343,7 +343,7 @@ $("loginForm").onsubmit = async e => {
   }
   $("pw").value = ""; start();
 };
-$("logout").onclick = async () => { await fetch("/caregiver/api/logout", { method: "POST", credentials: "same-origin" }); showLogin(); };
+$("logout").onclick = async () => { await fetch("/caregiver/api/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}); showLogin(); };
 $("range").onclick = e => {
   const d = e.target.dataset.d; if (!d) return;
   days = +d; [...$("range").children].forEach(b => b.classList.toggle("on", b === e.target)); loadVitals();

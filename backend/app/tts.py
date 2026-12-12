@@ -8,6 +8,7 @@ today, like `ref_audio` and `seed`; `voice` names return 500.
 A small in-memory cache keeps repeated phrases ("Ве слушам", greetings, not-understood) instant.
 """
 
+import threading
 import time
 from collections import OrderedDict
 
@@ -18,6 +19,7 @@ from app.config import settings
 MAX_CHARS = 600
 _cache: "OrderedDict[str, bytes]" = OrderedDict()
 _CACHE_SIZE = 64
+_cache_lock = threading.Lock()  # /tts runs in FastAPI's thread pool
 _BUSY_RETRIES = 3
 _http: httpx.Client | None = None
 
@@ -34,10 +36,12 @@ def _gateway() -> httpx.Client:
 
 
 def synthesize(text: str) -> bytes:
+    """WAV bytes for `text` (trimmed to MAX_CHARS). Retries briefly while the gateway is busy (429)."""
     text = text.strip()[:MAX_CHARS]
-    if text in _cache:
-        _cache.move_to_end(text)
-        return _cache[text]
+    with _cache_lock:
+        if text in _cache:
+            _cache.move_to_end(text)
+            return _cache[text]
     body = {"model": settings.tts_model, "voice": "", "input": text, "response_format": "wav",
             "language": settings.tts_language}  # Macedonian; see config.tts_language
     if settings.tts_voice:
@@ -50,7 +54,8 @@ def synthesize(text: str) -> bytes:
         time.sleep(0.5 * (attempt + 1))
     r.raise_for_status()
     audio = r.content
-    _cache[text] = audio
-    if len(_cache) > _CACHE_SIZE:
-        _cache.popitem(last=False)
+    with _cache_lock:
+        _cache[text] = audio
+        if len(_cache) > _CACHE_SIZE:
+            _cache.popitem(last=False)
     return audio

@@ -115,6 +115,15 @@ def _norm(s: str) -> str:
     return " " + _WORD.sub(" ", s).strip() + " "
 
 
+def _has_report(name: str, raw: str, normed: str) -> bool:
+    """Is the report name `name` a whole word of the text? Names of one or two letters (K, Na, Ca,
+    TA, SE, Hb) must be written with a capital, or "na" and "se" in a Latin sentence would match."""
+    if len(name) > 2:
+        return _norm(name) in normed
+    pat = rf"(?<!\w){re.escape(name)}(?!\w)"
+    return any(not m.group().islower() for m in re.finditer(pat, raw or "", re.IGNORECASE))
+
+
 def lookup(text: str | None) -> Term | None:
     """The term the senior or the model named: an everyday word, a report name or an abbreviation."""
     if not text or not text.strip():
@@ -123,7 +132,7 @@ def lookup(text: str | None) -> Term | None:
     best, best_len = None, 0
     for term in TERMS:  # the longest match wins: "лош холестерол" beats "холестерол"
         hits = [len(stem) for stem in term.spoken if (" " + stem) in t]
-        hits += [len(r) for r in term.report if _norm(r) in t]  # report names match whole words
+        hits += [len(r) for r in term.report if _has_report(r, text, t)]  # report names match whole words
         if hits and max(hits) > best_len:
             best, best_len = term, max(hits)
     return best
@@ -132,7 +141,7 @@ def lookup(text: str | None) -> Term | None:
 def matches_test(term: Term, test_name: str) -> bool:
     """Does a lab value's `test_name` (as written in the report) belong to this term?"""
     name = _norm(test_name)
-    if any(_norm(r) in name for r in term.report):
+    if any(_has_report(r, test_name, name) for r in term.report):
         return True
     return any((" " + stem) in name for stem in term.spoken if len(stem) >= 4)
 
@@ -145,7 +154,7 @@ def mentioned(test_name: str, answer: str) -> bool:
     for term in TERMS:
         if term.vitals or not matches_test(term, test_name):
             continue
-        if any((" " + stem) in a for stem in term.spoken) or any(_norm(r) in a for r in term.report):
+        if any((" " + stem) in a for stem in term.spoken) or any(_has_report(r, answer, a) for r in term.report):
             return True
     return False
 

@@ -80,6 +80,7 @@ fun HelpButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Icon of an [OutlinePill]. */
 enum class PillIcon { BACK, CLOSE }
 
 /** White outlined button next to a screen title: "Назад" (screen 2) and "Заврши" (screen 4). */
@@ -119,6 +120,7 @@ fun AlertGlyph(modifier: Modifier, color: Color = Color.White) = Canvas(modifier
     drawLine(color, Offset(s / 2, s * 0.71f), Offset(s / 2 + 0.01f, s * 0.71f), w, StrokeCap.Round)
 }
 
+/** Chevron pointing right, or left with [left] ("Назад", the "лизгај" hint). */
 @Composable
 fun ChevronGlyph(modifier: Modifier, color: Color, left: Boolean = false) = Canvas(modifier) {
     val s = size.minDimension
@@ -128,6 +130,7 @@ fun ChevronGlyph(modifier: Modifier, color: Color, left: Boolean = false) = Canv
     drawLine(color, Offset(x2, s * 0.5f), Offset(x1, s * 0.75f), w, StrokeCap.Round)
 }
 
+/** An X: "Заврши". */
 @Composable
 fun CloseGlyph(modifier: Modifier, color: Color) = Canvas(modifier) {
     val s = size.minDimension
