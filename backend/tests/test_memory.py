@@ -92,3 +92,10 @@ def test_voice_endpoint_passes_history(monkeypatch):
                              data={"text": "Јави му се", "context": ctx})
     assert r.status_code == 200 and r.json()["action"]["type"] == "call_contact" and "health" in r.json()
     assert len(p.seen["history"]) == 2
+
+
+def test_latin_request_is_kept_as_written(monkeypatch):
+    p = Recorder([("send_sms", {"nickname": "Tato", "message": "Kje si dojdam doma skoro."})])
+    r = _turn(monkeypatch, p, "Prati mu poraka na Tato", [])
+    assert r["transcript"] == "Prati mu poraka na Tato" and "Prati mu poraka na Tato" in p.seen["user"]
+    assert r["action"]["args"] == {"nickname": "Tato", "message": "Kje si dojdam doma skoro."}

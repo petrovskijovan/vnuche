@@ -27,6 +27,10 @@ class Settings:
     # default: every designed voice we tried spoke Macedonian with a Russian accent, and the gateway
     # drops `language`, so the default voice (a random speaker per phrase) sounds the most Macedonian.
     tts_voice: str = os.getenv("TTS_VOICE", "")
+    # OmniVoice language, sent as `language`. As of 2026-12-12 the LiteLLM gateway drops this field
+    # (any value, even a wrong type, returns 200; `speed` does reach OmniVoice), so it takes effect only
+    # once VEZILKA forwards it.
+    tts_language: str = os.getenv("TTS_LANGUAGE", "mk")
     # Doctor panel OCR (app/ocr.py): paddleocr-v8 via /ocr, dots.mocr (vision chat) as fallback.
     ocr_model: str = os.getenv("OCR_MODEL", "dots.mocr")  # vision chat model (/chat/completions)
     ocr_fallback_model: str = os.getenv("OCR_FALLBACK_MODEL", "paddleocr-v8")  # /ocr model

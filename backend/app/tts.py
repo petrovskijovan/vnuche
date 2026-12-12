@@ -3,7 +3,8 @@
 Many Android phones have no Macedonian voice, so the phone plays this WAV (it has no on-device
 fallback). By default no voice design is sent: the gateway then picks a speaker per phrase, which
 sounds the most Macedonian. A designed voice (`settings.tts_voice`, sent as `instructions`) keeps one
-speaker but gave a Russian accent. The gateway ignores `voice` names, `ref_audio`, `language` and `seed`.
+speaker but gave a Russian accent. `language` is sent as "mk" (Macedonian), but the gateway drops it
+today, like `ref_audio` and `seed`; `voice` names return 500.
 A small in-memory cache keeps repeated phrases ("Ве слушам", greetings, not-understood) instant.
 """
 
@@ -37,7 +38,8 @@ def synthesize(text: str) -> bytes:
     if text in _cache:
         _cache.move_to_end(text)
         return _cache[text]
-    body = {"model": settings.tts_model, "voice": "", "input": text, "response_format": "wav"}
+    body = {"model": settings.tts_model, "voice": "", "input": text, "response_format": "wav",
+            "language": settings.tts_language}  # Macedonian; see config.tts_language
     if settings.tts_voice:
         body["instructions"] = settings.tts_voice
     for attempt in range(_BUSY_RETRIES + 1):

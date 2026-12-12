@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 64 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 62 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
@@ -109,7 +109,9 @@ Read these before larger work:
   `voice: ""` (every named voice returns 500). Default voice (user decision): no voice design is sent,
   so each phrase gets a random speaker, but it sounds Macedonian. Designed voices (`TTS_VOICE`, sent as
   `instructions`, e.g. "male, low pitch") keep one speaker but sounded Russian. The gateway drops
-  `language`, `ref_audio`, `seed`, and rejects "macedonian accent". Changing `TTS_VOICE` means bumping
+  `ref_audio`, `seed`, and rejects "macedonian accent". The backend sends `language: "mk"`
+  (`TTS_LANGUAGE`), but the LiteLLM gateway drops it today (any value or type returns 200, while `speed`
+  reaches OmniVoice and is type-checked), so it works only once VEZILKA forwards it. Changing `TTS_VOICE` means bumping
   `VOICE_VERSION` in `Speaker.kt` so phones drop cached phrases.
 - Phone contacts (`data/PhoneContacts.kt`, READ_CONTACTS + READ_CALL_LOG): address book ranked by
   call log (90 days, 14-day half-life). Shown as "Често" tiles and used when a spoken name matches no
@@ -119,8 +121,8 @@ Read these before larger work:
   "Đorđi") for `PhoneActions.resolve`, and Latin names go to the backend in Cyrillic.
 - `call_back` (`which`: missed/incoming/last): "кој ме барал", "врати повик"; `PhoneContacts.lastCall`
   reads the call log and the phone asks "Да се јавам на …?".
-- SMS (`send_sms`) is voice only, no button (user decision). One question names the contact and reads
-  the message back: "Мислите на Тато? Ќе напишам: „…“". A spoken "да" sends it; "не" asks about the next match (`Pending.ChooseContact.sms`).
+- SMS (`send_sms`) is voice only, no button (user decision). One question names the contact as saved
+  and reads the message back: "Мислите на Tato? Ќе напишам: „…“". A spoken "да" sends it; "не" asks about the next match (`Pending.ChooseContact.sms`).
 - Conversation memory (user decision): each `/voice` turn carries the current chat (`context.history`,
   last 12 messages, phone numbers masked), so "јави му се", "а холестеролот?" or "не, на мама" keep the
   person, topic or message. The chat ends with "Заврши" or a quiet minute; the server stores none of it.
@@ -139,9 +141,9 @@ Read these before larger work:
 ## Rules
 
 - User-facing text is Macedonian (Cyrillic). Code, comments and docs are English.
-- The chat is Macedonian Cyrillic only (user decision): `app/mktext.py` rewrites Latin words and
-  Serbian/Russian letters in the transcript, the answer and SMS/contact arguments ("Tato" -> "Тато");
-  medical abbreviations and units stay (LDL, HbA1c, mmol/L). The phone shows contact names in Cyrillic.
+- Latin and Cyrillic both work, nothing is converted (user decision): the model understands either
+  ("Prati mu poraka na Tato"), the phone matches names in either script (`util/Translit.kt`), the chat
+  shows contact names as saved, and only the spoken line turns a Latin name into Cyrillic.
 - Privacy: medical data. No raw audio stored; health tools refused when the phone is locked.
 - Never commit secrets: `.env`, `recorder/config.js` keys, `local.properties`, keystores,
   `google-services.json`. Commit only when asked.

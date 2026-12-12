@@ -16,7 +16,6 @@ import re
 import time
 
 from app import grounding, healthdata, info
-from app.mktext import to_macedonian
 from app.config import settings
 from app.llm import get_provider
 from app.llm.base import ToolCall, ToolOutcome
@@ -30,9 +29,6 @@ log = logging.getLogger("vnuche.pipeline")
 SAY_LOCKED = "Отклучете го телефонот и прашајте ме пак."
 SAY_NOT_UNDERSTOOD = "Не Ве разбрав добро. Повторете, Ве молам."
 SAY_ERROR = "Нешто не работи во моментов. Обидете се пак за малку."
-
-# Phone action arguments the senior hears or sends: written in Macedonian Cyrillic.
-_TEXT_ARGS = {"nickname", "message", "text", "from_nickname", "reason"}
 
 MAX_HISTORY = 12      # chat messages kept as context (about 6 exchanges)
 MAX_HISTORY_TEXT = 400
@@ -95,7 +91,6 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
     """`phone_contacts`: names of address-book tiles on the phone's screen; this turn only, not stored.
     `history`: the current chat from the phone, [{"role", "text", "health"}], oldest first."""
     t0 = time.perf_counter()
-    transcript = to_macedonian(transcript)  # the chat shows and the model reads Macedonian Cyrillic only
     trace: dict = {"transcript": transcript}
     history = clean_history(history, device_unlocked)
     trace["history_messages"] = len(history)  # count only: the audit log does not keep the chat
@@ -154,10 +149,8 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
         return _finish(repo, senior_id, device_id, trace, t0, say=SAY_LOCKED)
 
     if run.stopped_on:
-        args = {k: to_macedonian(v) if isinstance(v, str) and k in _TEXT_ARGS else v
-                for k, v in run.stopped_on.args.items()}
         return _finish(repo, senior_id, device_id, trace, t0, say="",
-                       action={"type": run.stopped_on.name, "args": args})
+                       action={"type": run.stopped_on.name, "args": run.stopped_on.args})
 
     if run.refused or not run.text:
         trace["refused"] = run.refused
@@ -176,8 +169,7 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
             trace["discarded_answer"] = say
             say = g.fallback_text
 
-    return _finish(repo, senior_id, device_id, trace, t0, say=to_macedonian(say),
-                   health=bool(data_results) or from_history)
+    return _finish(repo, senior_id, device_id, trace, t0, say=say, health=bool(data_results) or from_history)
 
 
 def _finish(repo, senior_id, device_id, trace, t0, say: str, action=None, expects_reply=False,

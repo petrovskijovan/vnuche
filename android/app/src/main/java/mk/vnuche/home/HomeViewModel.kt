@@ -399,7 +399,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         sayWithName(contact.displayName, ChatAction.Call(contact)) { "Да се јавам на $it?" }
     }
 
-    /** "Мислите на Тато? Ќе напишам: „…“" — for a message the answer "да" sends it right away. */
+    /** "Мислите на Tato? Ќе напишам: „…“" — for a message the answer "да" sends it right away. */
     private suspend fun askAbout(options: List<Contact>, sms: String? = null) {
         pending = Pending.ChooseContact(options, sms)
         val first = options.first()
@@ -410,9 +410,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         listenAfterThisTurn()
     }
 
-    /** Says a line with a contact's name. The chat is Macedonian only: "Tato" is shown and said as "Тато". */
+    /**
+     * Says a line with a contact's name: the chat shows the name as saved ("Tato", Latin or Cyrillic),
+     * so the senior sees exactly which contact; the voice says it in Cyrillic ("Тато") so it sounds Macedonian.
+     */
     private suspend fun sayWithName(name: String, action: ChatAction? = null, line: (String) -> String) =
-        say(line(Translit.toCyrillic(name)), action)
+        say(line(name), action, spoken = line(Translit.toCyrillic(name)))
 
     /** Listens for the yes/no answer as soon as the current turn finishes. */
     private suspend fun listenAfterThisTurn() {
@@ -442,7 +445,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         countdownJob = viewModelScope.launch {
             val line = launch { c.speaker.speak(callLine(contact), maxWaitMs = COUNTDOWN_VOICE_WAIT_MS) }
             for (s in 3 downTo 1) {
-                _ui.update { it.copy(countdown = Countdown(Translit.toCyrillic(contact.displayName), s, isSos = false)) }
+                _ui.update { it.copy(countdown = Countdown(contact.displayName, s, isSos = false)) }
                 delay(1000)
             }
             _ui.update { it.copy(countdown = null) }
@@ -497,12 +500,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ helpers
 
-    private suspend fun say(text: String, action: ChatAction? = null, health: Boolean = false) {
+    /** Shows [text] in the chat and speaks [spoken] (the same text, except Latin names in Cyrillic). */
+    private suspend fun say(text: String, action: ChatAction? = null, spoken: String = text, health: Boolean = false) {
         if (_ui.value.screen == Screen.CHAT || _ui.value.screen == Screen.RECORDING) {
             addMessage(ChatMessage(nextMessageId++, fromUser = false, text = text, action = action, health = health))
         }
-        _ui.update { it.copy(said = text, phase = Phase.SPEAKING) }
-        c.speaker.speak(text)
+        _ui.update { it.copy(said = spoken, phase = Phase.SPEAKING) }
+        c.speaker.speak(spoken)
         setPhase(Phase.IDLE)
     }
 

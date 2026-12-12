@@ -210,3 +210,24 @@ def test_homepage_links_demo_pages():
     assert r.status_code == 200
     for href in ('href="/download"', 'href="/doctor"', 'href="/caregiver"'):
         assert href in r.text
+
+
+def test_tts_request_asks_for_macedonian(monkeypatch):
+    from app import tts
+    sent = {}
+
+    class Resp:
+        status_code, content = 200, b"RIFF"
+
+        def raise_for_status(self):
+            pass
+
+    class Http:
+        def post(self, url, json):
+            sent.update(json)
+            return Resp()
+
+    monkeypatch.setattr(tts, "_gateway", lambda: Http())
+    tts._cache.clear()
+    assert tts.synthesize("Добро утро.") == b"RIFF"
+    assert sent["language"] == "mk" and sent["model"] == "omnivoice" and "instructions" not in sent
