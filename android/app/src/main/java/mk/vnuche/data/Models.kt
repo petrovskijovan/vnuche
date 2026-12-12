@@ -2,6 +2,7 @@ package mk.vnuche.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -33,6 +34,8 @@ data class Contact(
     @SerialName("is_emergency") val isEmergency: Boolean = false,
     @SerialName("emergency_order") val emergencyOrder: Int? = null,
     @SerialName("photo_path") val photoPath: String? = null,
+    /** From the phone's address book (PhoneContacts), not from the caregiver; never sent anywhere. */
+    @Transient val fromPhone: Boolean = false,
 ) {
     /** Shown under the photo tile and used in yes/no questions: "Марко (синот)". */
     val displayName: String get() = if (label.isNullOrBlank()) nickname else "$nickname ($label)"

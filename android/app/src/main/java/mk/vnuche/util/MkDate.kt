@@ -18,6 +18,9 @@ object MkDate {
     /** "Среда, 10 декември" */
     fun longDate(d: LocalDate): String = "${dayName(d.dayOfWeek)}, ${d.dayOfMonth} ${months[d.monthValue - 1]}"
 
+    /** "12 декември" (top bar: no weekday) */
+    fun shortDate(d: LocalDate): String = "${d.dayOfMonth} ${months[d.monthValue - 1]}"
+
     fun clock(t: LocalTime): String = "%02d:%02d".format(t.hour, t.minute)
 
     fun greeting(now: LocalDateTime, addressAs: String?): String {

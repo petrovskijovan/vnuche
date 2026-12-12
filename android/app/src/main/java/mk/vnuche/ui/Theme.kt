@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 object VnucheColors {
     val Background = Color(0xFFFBF8F3)
@@ -37,6 +38,27 @@ object VnucheColors {
         Color(0xFF00807A) to Color(0xFF2DB3AC),
         Color(0xFF4A4FB0) to Color(0xFF7A7FE0),
     )
+}
+
+/** Design tokens from design/baba-vero-dizajn/UPATSTVO-ZA-AGENT.md (section 3). New screens use these. */
+object Bv {
+    val GreenDark = Color(0xFF0F5B3E)   // top bar, mic, main buttons, user's chat bubbles
+    val Green = Color(0xFF1E7A55)       // call, "taken"
+    val GreenPale = Color(0xFFDCEADF)   // halo around the mic, icon backgrounds
+    val OnGreenMuted = Color(0xFFE3F1EA) // date text on the top bar
+    val Paper = Color(0xFFF5F2EA)       // screen background
+    val White = Color(0xFFFFFFFF)       // cards, assistant bubbles
+    val Text = Color(0xFF1B2A22)
+    val TextMuted = Color(0xFF4A5A51)
+    val Amber = Color(0xFFE9A21C)
+    val AmberBorder = Color(0xFFE9B54A)
+    val AmberBg = Color(0xFFFFF4DC)
+    val AmberText = Color(0xFF7A4F00)
+    val AmberTextDark = Color(0xFF3B2A00)
+    val Red = Color(0xFFC62828)         // HELP only
+
+    val ScreenPadding = 18.dp
+    val Gap = 14.dp
 }
 
 object VnucheBrushes {

@@ -10,7 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import mk.vnuche.chat.ChatScreen
+import mk.vnuche.home.CountdownOverlay
 import mk.vnuche.home.HomeScreen
+import mk.vnuche.home.Screen
+import mk.vnuche.meds.MedsScreen
+import mk.vnuche.voice.RecordingScreen
 import mk.vnuche.home.HomeViewModel
 import mk.vnuche.pairing.PairingScreen
 import mk.vnuche.ui.VnucheTheme
@@ -26,6 +34,8 @@ class MainActivity : ComponentActivity() {
         val needed = buildList {
             add(Manifest.permission.RECORD_AUDIO)
             add(Manifest.permission.CALL_PHONE)
+            add(Manifest.permission.READ_CONTACTS) // address book: call anyone by name (stays on the phone)
+            add(Manifest.permission.READ_CALL_LOG) // most called people as tiles (stays on the phone)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         permissions.launch(needed.toTypedArray())
@@ -37,13 +47,28 @@ class MainActivity : ComponentActivity() {
                 if (!ui.paired) {
                     PairingScreen(error = ui.pairingError, onSubmit = vm::pair)
                 } else {
-                    HomeScreen(
-                        ui = ui,
-                        onMic = vm::onMicTap,
-                        onContact = vm::onContactTap,
-                        onSos = vm::onSosTap,
-                        onCancelCountdown = vm::cancelCountdown,
-                    )
+                    Box(Modifier.fillMaxSize()) {
+                        when (ui.screen) {
+                            Screen.HOME -> HomeScreen(
+                                ui = ui,
+                                onMic = vm::onMicTap,
+                                onMeds = vm::openMeds,
+                                onContact = vm::onContactTap,
+                                onSos = vm::onSosTap,
+                            )
+                            Screen.MEDS -> MedsScreen(ui = ui, onBack = vm::goHome, onTaken = vm::markTaken, onSos = vm::onSosTap)
+                            Screen.RECORDING -> RecordingScreen(ui = ui, onDone = vm::onRecordingDone, onSos = vm::onSosTap)
+                            Screen.CHAT -> ChatScreen(
+                                ui = ui,
+                                onMic = vm::onMicTap,
+                                onEnd = vm::endChat,
+                                onAction = vm::onChatAction,
+                                onSos = vm::onSosTap,
+                            )
+                        }
+                        // Call / SOS countdown stays above every screen.
+                        ui.countdown?.let { CountdownOverlay(it, vm::cancelCountdown) }
+                    }
                 }
             }
         }

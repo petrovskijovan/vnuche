@@ -25,9 +25,12 @@ class VoiceRecorder {
 
     fun stop() = stopRequested.set(true)
 
-    /** Blocking; call from Dispatchers.IO. Caller must hold RECORD_AUDIO. */
+    /**
+     * Blocking; call from Dispatchers.IO. Caller must hold RECORD_AUDIO.
+     * [onLevel] gets the loudness 0..1 every 20 ms frame (drives the waves on screen 3).
+     */
     @SuppressLint("MissingPermission")
-    fun record(): ByteArray? {
+    fun record(onLevel: (Float) -> Unit = {}): ByteArray? {
         stopRequested.set(false)
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
@@ -53,6 +56,7 @@ class VoiceRecorder {
                 frames++
                 writePcm(pcm, frame, n)
                 val level = rms(frame, n)
+                onLevel((level / LEVEL_FULL_SCALE).toFloat().coerceIn(0f, 1f))
 
                 if (frames <= CALIBRATION_FRAMES) {
                     noiseFloor += level / CALIBRATION_FRAMES
@@ -103,6 +107,7 @@ class VoiceRecorder {
     }
 
     private companion object {
+        const val LEVEL_FULL_SCALE = 6_000.0   // RMS treated as a full wave
         const val RATE = 16_000
         const val FRAME = 320                  // 20 ms
         const val CALIBRATION_FRAMES = 10      // first 200 ms estimate the room noise
