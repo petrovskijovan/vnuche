@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import caregiver, doctor, download, medterms, pipeline
 from app.auth import require_device, require_user
@@ -134,6 +134,22 @@ def device_config(device: dict = Depends(require_device)):
         "contacts": repo.contacts(sid),
         "medications": repo.medications(sid),
     }
+
+
+class DoseIn(BaseModel):
+    medication: str = Field(min_length=1, max_length=200)
+    dose: str | None = Field(None, max_length=200)
+    scheduled: str | None = Field(None, max_length=32)  # local dose time, "2026-12-12T08:00"
+
+
+@app.post("/device/doses")
+def dose_taken(body: DoseIn, device: dict = Depends(require_device)):
+    """The phone reports "Го зедов" so the caregiver page shows which medicine was taken.
+    Idempotent per scheduled dose: the phone retries until it gets a 200."""
+    did = device.get("device_id")
+    rec = get_repo().record_dose(str(device["senior_id"]), str(did) if did else None,
+                                 body.medication.strip(), body.dose, body.scheduled, "phone")
+    return {"ok": True, "duplicate": rec is None}
 
 
 class PairCodeIn(BaseModel):

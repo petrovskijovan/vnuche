@@ -150,3 +150,23 @@ def test_caregiver_health_and_documents(client):
     assert {m["name"] for m in h["medications"]} == {"Амлодипин", "Метформин"}
     assert c.get(f"/caregiver/api/seniors/{sid}/documents").json() == []  # PDFs need Postgres
     assert c.get("/caregiver/api/seniors/someone-else/health").status_code == 404
+
+
+def test_dose_taken_reaches_caregiver(client):
+    c, repo = client
+    auth = {"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"}
+    url = f"/caregiver/api/seniors/{DEMO_SENIOR_ID}/doses"
+    assert c.get(url).json() == []
+    body = {"medication": "Амлодипин", "dose": "5 mg", "scheduled": "2026-12-12T08:00"}
+    assert c.post("/device/doses", json=body).status_code == 401
+    assert c.post("/device/doses", json=body, headers=auth).json() == {"ok": True, "duplicate": False}
+    assert c.post("/device/doses", json=body, headers=auth).json()["duplicate"]  # phone retry
+    repo.confirm_medication(DEMO_SENIOR_ID, "Метформин")  # by voice: no scheduled time
+
+    d = c.get(url).json()
+    assert [x["medication"] for x in d] == ["Метформин", "Амлодипин"]
+    assert d[1]["text"].startswith("Вера Стојановска го зеде лекот Амлодипин (5 mg) во ")
+    assert d[1]["text"].endswith(", закажан за 08:00.")
+    assert d[0]["source"] == "voice" and d[0]["late_minutes"] is None
+    assert c.get(f"{url}?after_id={d[0]['id']}").json() == []
+    assert c.get("/caregiver/api/seniors/someone-else/doses").status_code == 404

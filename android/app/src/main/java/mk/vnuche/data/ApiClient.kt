@@ -88,6 +88,13 @@ class ApiClient(
         json.decodeFromString<DeviceConfig>(execute(req))
     }
 
+    /** "Го зедов": the caregiver page shows the medicine. [scheduled] is the local dose time, ISO. */
+    suspend fun reportDose(medication: String, dose: String?, scheduled: String?): Unit = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(DoseReport(medication, dose, scheduled)).toRequestBody("application/json".toMediaType())
+        execute(authed(Request.Builder().url("$baseUrl/device/doses").post(body)).build())
+        Unit
+    }
+
     suspend fun pair(code: String, fcmToken: String? = null): PairResponse = withContext(Dispatchers.IO) {
         val body = json.encodeToString(PairRequest(code, fcmToken)).toRequestBody("application/json".toMediaType())
         val req = Request.Builder().url("$baseUrl/pair").post(body).build()

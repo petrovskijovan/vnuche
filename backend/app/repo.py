@@ -5,6 +5,7 @@
 Health methods return ONLY published records. `in_person_only` records come back without values.
 """
 
+import time
 from datetime import datetime, timezone
 
 from app.config import settings
@@ -77,6 +78,7 @@ class FixtureRepo:
         self.audit: list[str] = []
         self.vitals_store: dict[str, dict[str, dict[float, float]]] = {}
         self.vitals_alerts_store: list[dict] = []
+        self.doses_store: list[dict] = []
 
     def device_by_token(self, token: str):
         return {"device_id": None, "senior_id": DEMO_SENIOR_ID} if token == DEMO_DEVICE_TOKEN else None
@@ -116,8 +118,23 @@ class FixtureRepo:
         return {"ok": True, "message": "Барањето е испратено. Од ординацијата ќе Ве повикаат."}
 
     def confirm_medication(self, senior_id, medication):
-        self.events.append({"kind": "med_taken", "medication": medication})
+        self.record_dose(senior_id, None, medication, None, None, "voice")
         return {"ok": True}
+
+    def record_dose(self, senior_id, device_id, medication, dose, scheduled, source):
+        """A taken dose for the caregiver feed. None when this scheduled dose was already recorded."""
+        if scheduled and any(d["senior_id"] == senior_id and d["medication"] == medication
+                             and d["scheduled"] == scheduled for d in self.doses_store):
+            return None
+        d = {"id": len(self.doses_store) + 1, "senior_id": senior_id, "ts": time.time(),
+             "medication": medication, "dose": dose, "scheduled": scheduled, "source": source}
+        self.doses_store.append(d)
+        self.events.append({"kind": "med_taken", "medication": medication})
+        return d
+
+    def doses_taken(self, senior_id, after_id=0, limit=50):
+        rows = [d for d in self.doses_store if d["senior_id"] == senior_id and d["id"] > after_id]
+        return sorted(rows, key=lambda d: d["id"], reverse=True)[:limit]
 
     def add_event(self, senior_id, device_id, kind, payload):
         self.events.append({"kind": kind, **payload})
@@ -292,8 +309,31 @@ class PgRepo:
         return {"ok": True, "message": "Барањето е испратено. Од ординацијата ќе Ве повикаат."}
 
     def confirm_medication(self, senior_id, medication):
-        self.add_event(senior_id, None, "med_taken", {"medication": medication})
+        self.record_dose(senior_id, None, medication, None, None, "voice")
         return {"ok": True}
+
+    def record_dose(self, senior_id, device_id, medication, dose, scheduled, source):
+        """A taken dose, stored as an `events` row of kind med_taken (the caregiver feed reads these).
+        None when this scheduled dose was already recorded (the phone retries until it gets an answer)."""
+        from psycopg.types.json import Jsonb
+        if scheduled and self._one(
+                "select 1 from events where senior_id = %s and kind = 'med_taken' "
+                "and payload->>'medication' = %s and payload->>'scheduled' = %s",
+                senior_id, medication, scheduled):
+            return None
+        payload = {"medication": medication, "dose": dose, "scheduled": scheduled, "source": source}
+        with self.pool.connection() as c:
+            return c.execute(
+                "insert into events (senior_id, device_id, kind, payload) values (%s, %s, 'med_taken', %s) "
+                "returning id", (senior_id, device_id, Jsonb(payload))).fetchone()
+
+    def doses_taken(self, senior_id, after_id=0, limit=50):
+        return self._all(
+            "select id, extract(epoch from created_at)::float8 as ts, payload->>'medication' as medication, "
+            "payload->>'dose' as dose, payload->>'scheduled' as scheduled, "
+            "coalesce(payload->>'source', 'voice') as source from events "
+            "where senior_id = %s and kind = 'med_taken' and id > %s order by id desc limit %s",
+            senior_id, after_id, limit)
 
     def add_event(self, senior_id, device_id, kind, payload):
         from psycopg.types.json import Jsonb

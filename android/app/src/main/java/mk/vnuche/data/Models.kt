@@ -76,3 +76,6 @@ data class PairResponse(
 
 @Serializable
 data class TtsRequest(val text: String)
+
+@Serializable
+data class DoseReport(val medication: String, val dose: String? = null, val scheduled: String? = null)

@@ -117,6 +117,14 @@
   .badge { padding: 2px 9px; border-radius: 99px; background: #fff; border: 1px solid var(--line); font-size: 13px; color: var(--ink); }
   .badge.model { border-color: #BFD5F2; }
   .alert .meta .spacer { flex: 1; }
+  /* a medicine the senior confirmed taking: green, informational (no "seen" button) */
+  .alert.dose { background: var(--green-tint); border-left-color: var(--green-light); }
+  .alert.dose .sev { color: var(--green); }
+  .alert.dose.late { background: var(--amber-tint); border-left-color: var(--amber-mark); }
+  .alert.dose.late .sev { color: var(--amber); }
+  .alert.dose.fresh { animation: slidein .5s cubic-bezier(.2,.9,.3,1.2), glowg 1.6s ease .5s 2; }
+  @keyframes glowg { 50% { box-shadow: 0 0 0 5px rgba(47,163,116,.3); } }
+  .toast.dose { border-left-color: var(--green-light); }
   .note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
   /* toast for a newly arrived alert */
   .toast { position: fixed; top: 16px; left: 50%; transform: translate(-50%, -140%); z-index: 20; max-width: min(560px, calc(100vw - 24px));
@@ -278,6 +286,8 @@ const HOUR = 3600e3;
 
 let docs = [], olderOpen = false, health = null;
 let senior = null, days = 7, lastAlertId = 0, alerts = [], data = null, firstLoad = true;
+let lastDoseId = 0, doses = [], firstDoses = true;
+const freshDoses = new Set(); // doses that arrived while the page was open (animate once)
 const freshIds = new Set();   // alerts that arrived while the page was open (animate once)
 
 async function api(path, opts = {}) {
@@ -325,10 +335,11 @@ async function start() {
   $("pname").textContent = senior.display_name;
   $("avatar").textContent = senior.display_name.trim()[0] || "";
   lastAlertId = 0; alerts = []; firstLoad = true; freshIds.clear();
+  lastDoseId = 0; doses = []; firstDoses = true; freshDoses.clear();
   olderOpen = false;
-  await Promise.all([loadVitals(), loadAlerts(), loadDocs(), loadHealth()]);
+  await Promise.all([loadVitals(), loadAlerts(), loadDoses(), loadDocs(), loadHealth()]);
   stopTimers();
-  window._t1 = setInterval(loadAlerts, 3000);
+  window._t1 = setInterval(() => { loadAlerts(); loadDoses(); }, 3000);
   window._t2 = setInterval(() => { loadVitals(); loadDocs(); }, 15000);
   window._t3 = setInterval(loadHealth, 60000);
 }
@@ -402,7 +413,8 @@ function renderOverview() {
     : { lbl: "Наоди", go: "health", cls: "", big: "Нема", sub: "Нема објавени наоди" });
   const slots = h.medications.reduce((n, m) => n + m.times.length, 0);
   cards.push({ lbl: "Терапија", go: "health", cls: "", big: `${h.medications.length} ${h.medications.length === 1 ? "лек" : "лекови"}`,
-    sub: slots ? `${slots} ${slots === 1 ? "потсетник" : "потсетници"} дневно` : "Без потсетници" });
+    sub: (slots ? `${slots} ${slots === 1 ? "потсетник" : "потсетници"} дневно` : "Без потсетници")
+      + ` · денес ${dosesToday()} ${dosesToday() === 1 ? "земен" : "земени"}` });
   const day = alerts.filter(a => Date.now() - a.ts < 24 * HOUR), unseen = alerts.filter(a => a.status !== "seen");
   const worst = unseen.some(a => sev(a) === "serious") ? "serious" : unseen.length ? "warn" : "";
   const n = data && data.now;
@@ -480,6 +492,51 @@ async function loadAlerts() {
   setTimeout(() => fresh.forEach(a => freshIds.delete(a.id)), 6000);
 }
 
+// Medicines the senior confirmed ("Го зедов" on the phone or by voice): green cards in the same feed.
+const DOSE_ICON = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m5.8 10.3 2.8 2.8 5.6-5.8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOSE_SOURCE = { phone: "копче на телефонот", voice: "со глас" };
+function dosesToday() { const t0 = skopjeMidnight(Date.now()); return doses.filter(d => d.ts >= t0).length; }
+
+async function loadDoses() {
+  if (!senior) return;
+  let fresh;
+  try { fresh = await api(`/seniors/${senior.id}/doses?after_id=${lastDoseId}`); } catch { return; }
+  const wasFirst = firstDoses; firstDoses = false;
+  if (!fresh.length) { if (wasFirst) renderAlerts(); return; }
+  lastDoseId = Math.max(lastDoseId, ...fresh.map(d => d.id));
+  const known = new Set(doses.map(d => d.id));
+  fresh = fresh.filter(d => !known.has(d.id));
+  if (!wasFirst) fresh.forEach(d => freshDoses.add(d.id));
+  doses = [...fresh, ...doses].sort((a, b) => b.ts - a.ts || b.id - a.id).slice(0, 200);
+  renderAlerts();
+  if (!wasFirst && fresh.length) showDoseToast(fresh[0]);
+  setTimeout(() => fresh.forEach(d => freshDoses.delete(d.id)), 6000);
+}
+
+function doseCard(d) {
+  const late = d.late_minutes != null;
+  const lateTxt = late ? `${Math.floor(d.late_minutes / 60) ? Math.floor(d.late_minutes / 60) + " ч " : ""}${d.late_minutes % 60} мин доцна` : "";
+  return `<article class="alert dose ${late ? "late" : ""} ${freshDoses.has(d.id) ? "fresh" : ""}" id="dose-${+d.id}">
+    <div class="top"><span class="sev">${DOSE_ICON}Земен лек</span>
+      <span class="when">${esc(fmtFull.format(d.ts))}</span></div>
+    <div class="title">${esc(d.medication)}${d.dose ? ` · ${esc(d.dose)}` : ""}</div>
+    <div class="text">${esc(d.text)}</div>
+    <div class="meta"><span class="badge">${esc(DOSE_SOURCE[d.source] || d.source)}</span>
+      ${late ? `<span class="badge">${lateTxt}</span>` : ""}</div>
+  </article>`;
+}
+
+function showDoseToast(d) {
+  const t = $("toast");
+  t.className = "toast dose";
+  t.innerHTML = `<span style="color:var(--green-light)">${DOSE_ICON.replace(/18/g, "26")}</span>
+    <div><b>Земен лек: ${esc(d.medication)}</b><div class="tt">${esc(d.text)}</div></div>`;
+  t.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add("show")));
+  t.onclick = () => { hideToast(); const el = $("dose-" + d.id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 9000);
+}
+
 function sourceBadge(a) {
   const label = SOURCE[a.source] || esc(a.source);
   const p = a.score != null && a.source !== "rule" ? ` · ${Math.round(a.score * 100)} %` : "";
@@ -495,8 +552,10 @@ function renderAlerts() {
   $("count").hidden = !unseen; $("count").textContent = unseen;
   $("count").setAttribute("aria-label", `${unseen} нови`);
   document.title = (unseen ? `(${unseen}) ` : "") + "Внуче · За семејството";
-  if (!alerts.length) { box.innerHTML = '<div class="empty">Нема известувања. Сè е во ред.</div>'; return; }
-  box.innerHTML = alerts.map(a => {
+  if (!alerts.length && !doses.length) { box.innerHTML = '<div class="empty">Нема известувања. Сè е во ред.</div>'; return; }
+  const feed = [...alerts.map(a => ({ a, ts: a.ts })), ...doses.map(d => ({ d, ts: d.ts }))].sort((x, y) => y.ts - x.ts);
+  box.innerHTML = feed.map(({ a, d }) => {
+    if (d) return doseCard(d);
     const s = sev(a), seen = a.status === "seen";
     return `<article class="alert ${s} ${seen ? "seen" : ""} ${freshIds.has(a.id) ? "fresh" : ""}" id="al-${+a.id}">
       <div class="top"><span class="sev">${ICON[s]}${seen ? "Видено" : SEV_LABEL[s]}</span>

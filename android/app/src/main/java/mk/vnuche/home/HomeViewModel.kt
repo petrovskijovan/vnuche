@@ -32,6 +32,7 @@ import mk.vnuche.data.Doses
 import mk.vnuche.data.Medication
 import mk.vnuche.data.PhoneContacts
 import mk.vnuche.data.VoiceAction
+import mk.vnuche.reminders.DoseReportWorker
 import mk.vnuche.reminders.ReminderScheduler
 import mk.vnuche.util.Translit
 import mk.vnuche.data.VoiceResponse
@@ -163,7 +164,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ medications
 
     fun markTaken(slot: DoseSlot) {
+        val already = slot.key in c.doses.taken.value
         c.doses.markTaken(slot.key)
+        if (!already) DoseReportWorker.enqueue(ctx, slot) // the caregiver page shows which medicine was taken
         ReminderScheduler.onTakenInApp(ctx, slot.key) // clears the notification and its 15-min repeat
     }
 

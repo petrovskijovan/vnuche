@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 53 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 54 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
@@ -70,6 +70,11 @@ Read these before larger work:
   her vitals), works on fixtures too. It also shows an overview, the doctor's published results
   (`/caregiver/api/seniors/{id}/health`; in-person-only results without values) and published PDFs
   (last 7 days open, older folded). The doctor can delete any uploaded PDF, published or not.
+  Taken doses: the phone's "Го зедов" (`DoseReportWorker`, WorkManager, retries offline) posts
+  `/device/doses` (medication, dose, local scheduled time; deduped per scheduled dose); voice
+  confirmations land the same way. Stored as `events` kind `med_taken`; the page polls
+  `/caregiver/api/seniors/{id}/doses` and shows green "Земен лек" cards + a toast in the feed
+  (amber when > 30 min late).
   Demo: `backend/.venv/Scripts/python ml/sensors/replay.py --scenario hypertension` (also hypotension,
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.

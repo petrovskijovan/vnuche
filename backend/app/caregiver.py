@@ -10,6 +10,7 @@ Works with the in-memory demo patient too (FixtureRepo), so the demo runs withou
 
 import hmac
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -190,6 +191,41 @@ def seen(senior_id: str, alert_id: int, caregiver_id: str = Depends(require_care
     if not get_repo().set_vitals_alert_status(senior_id, alert_id, "seen"):
         raise HTTPException(404, "alert not found")
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ doses taken ("Го зедов")
+
+LATE_MINUTES = 30  # taken more than this after the dose time: the card says how late
+
+
+def dose_text(d: dict, name: str) -> tuple[str, int | None]:
+    """("Вера Стојановска го зеде лекот Амлодипин (5 mg) во 08:04, закажан за 08:00.", minutes late or None)."""
+    med = d["medication"] + (f" ({d['dose']})" if d.get("dose") else "")
+    text = f"{name} го зеде лекот {med} во {local_hhmm(d['ts'])}"
+    late = None
+    try:
+        at = datetime.fromisoformat(d["scheduled"])
+        sched = at.replace(tzinfo=timezone.utc).timestamp() - utc_offset_s(d["ts"])
+        late = int((d["ts"] - sched) // 60)
+        text += f", закажан за {at:%H:%M}"
+    except (TypeError, ValueError):
+        pass  # voice confirmation: no scheduled time
+    return text + ".", late
+
+
+@router.get("/caregiver/api/seniors/{senior_id}/doses")
+def doses(senior_id: str, after_id: int = 0, caregiver_id: str = Depends(require_caregiver)):
+    """Medicines the senior confirmed (button on the phone or by voice), newest first."""
+    s = _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    repo.log_caregiver_view(caregiver_id, senior_id, "doses")
+    out = []
+    for d in repo.doses_taken(senior_id, after_id):
+        text, late = dose_text(d, s["display_name"])
+        out.append({"id": d["id"], "ts": int(d["ts"] * 1000), "medication": d["medication"], "dose": d.get("dose"),
+                    "scheduled": d.get("scheduled"), "source": d["source"], "text": text,
+                    "late_minutes": late if late is not None and late > LATE_MINUTES else None})
+    return out
 
 
 # ------------------------------------------------------------------ documents (published PDFs)

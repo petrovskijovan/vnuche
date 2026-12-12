@@ -20,8 +20,11 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             ReminderScheduler.ACTION_TAKEN -> if (at != null && medName != null) {
                 val key = DoseSlot.keyOf(at.toLocalDate(), at.toLocalTime(), medName)
+                // Null when already taken: then it was already reported to the caregiver.
+                val slot = ReminderScheduler.slotsAt(context, at, medName).firstOrNull()
                 // Same store as screen 2 and the home reminder: marks the dose taken everywhere.
                 context.container.doses.markTaken(key)
+                if (slot != null) DoseReportWorker.enqueue(context, slot)
                 ReminderScheduler.onTakenInApp(context, key)
             }
             ReminderScheduler.ACTION_SNOOZE -> if (at != null && medName != null) {
