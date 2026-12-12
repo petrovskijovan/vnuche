@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
             add(Manifest.permission.RECORD_AUDIO)
             add(Manifest.permission.CALL_PHONE)
             add(Manifest.permission.READ_CONTACTS) // address book: call anyone by name (stays on the phone)
-            add(Manifest.permission.READ_CALL_LOG) // most called people as tiles (stays on the phone)
+            add(Manifest.permission.READ_CALL_LOG) // most called people as tiles, "кој ме барал" (stays on the phone)
+            add(Manifest.permission.SEND_SMS) // text messages, by voice only and after a spoken "да"
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         permissions.launch(needed.toTypedArray())

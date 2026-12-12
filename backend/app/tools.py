@@ -28,11 +28,19 @@ _OPT_STR = {"type": ["string", "null"]}
 TOOLS: list[Tool] = [
     # ---- phone actions ----
     Tool("call_contact", "phone",
-         "Call one of the senior's contacts. `nickname` is how the senior referred to the person, "
-         "normalized to the base form (e.g. 'ќерка ми', 'Марко', 'синот').",
+         "Call one of the senior's contacts or anyone in the phone's address book. `nickname` is how the "
+         "senior referred to the person, normalized to the base form (e.g. 'ќерка ми', 'Марко', 'синот'). "
+         "The phone matches it against names written in Cyrillic or Latin.",
          _obj({"nickname": _STR}, ["nickname"])),
+    Tool("call_back", "phone",
+         "Call back a recent call from the phone's call log: 'кој ме барал', 'врати повик', "
+         "'јави се на последниот'. `which` is 'missed' for the last missed call, 'incoming' for the last "
+         "call received, or 'last' for the last call of any kind.",
+         _obj({"which": {"type": "string", "enum": ["missed", "incoming", "last"]}}, ["which"])),
     Tool("send_sms", "phone",
-         "Send a short text message to a contact. The phone reads it back and asks for 'да' before sending.",
+         "Send a short text message (SMS) to a contact or anyone in the phone's address book. `message` is "
+         "the senior's words as a short message in the first person. The phone reads it back and sends "
+         "only after a spoken 'да'.",
          _obj({"nickname": _STR, "message": _STR}, ["nickname", "message"])),
     Tool("read_messages", "phone",
          "Read the newest received messages (SMS, Viber, WhatsApp) aloud. "
@@ -45,8 +53,14 @@ TOOLS: list[Tool] = [
     # ---- health data (server) ----
     Tool("get_lab_results", "data",
          "Get the senior's published lab results (blood tests etc.) with values, reference ranges, "
-         "range flags, the doctor's status and note. `test` narrows to one test name, or null for all.",
+         "range flags, the doctor's status and note. `test` narrows to one test, in the senior's own words "
+         "or the report's ('шеќер', 'холестерол', 'бубрези', 'штитна', 'HbA1c'), or null for all. "
+         "With `test` it also returns what the test is (`what_it_is`) and the doctor's sentences about it.",
          _obj({"test": _OPT_STR}, ["test"])),
+    Tool("get_vitals", "data",
+         "Get the latest blood pressure, pulse and blood oxygen measured by the watch and the "
+         "blood-pressure cuff, with 7-day averages. Use for 'колку ми е притисокот', 'пулсот', 'кислородот'.",
+         _obj({}, [])),
     Tool("get_latest_findings", "data",
          "Get published specialist findings (ultrasound, X-ray, ECG...) with the doctor's status and note.",
          _obj({"kind": _OPT_STR}, ["kind"])),

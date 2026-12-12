@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 27 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 53 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
@@ -74,6 +74,11 @@ Read these before larger work:
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.
 - Homepage `/` (`app/static/home.html`): guides judges to `/download`, `/doctor`, `/caregiver`, `/docs`.
+- Medical words (`app/medterms.py`): everyday words and report names/abbreviations (шеќер = Глукоза = GLU,
+  лош холестерол = LDL, бубрези = креатинин, штитна = TSH, ...). `app/healthdata.py` uses them for
+  `get_lab_results(test)` (matching values, `what_it_is`, the doctor's sentences that mention it; an
+  unknown or general name returns everything, never an empty list) and `get_vitals` (latest blood
+  pressure, pulse, oxygen + 7-day averages). Grounding accepts the everyday words; ASR gets them as hints.
 - `/pair` is rate limited in memory (5/min per client, 30/min total); fine for one instance only.
 - Deploy: Render Blueprint `render.yaml` (repo root) builds `backend/Dockerfile` in Frankfurt on the
   free plan; auto-deploys on push to `main`. Secrets (`VEZILKA_API_KEY`, `DATABASE_URL`,
@@ -96,14 +101,24 @@ Read these before larger work:
   Red is reserved for SOS. Large text, high contrast: users are elderly.
 - Voice: OmniVoice only (`voice/Speaker.kt`), no on-device TextToSpeech. Phrases are cached on disk
   by text; countdown/offline lines are prefetched after config load. The gateway accepts only
-  `voice: ""` (every named voice returns 500). The voice comes from OmniVoice voice design: the backend always sends
-  `instructions: "male, low pitch"` (`TTS_VOICE`); without it every phrase gets a random speaker.
-  The gateway ignores `ref_audio`/`language`. Changing `TTS_VOICE` means bumping `VOICE_VERSION` in
-  `Speaker.kt` so phones drop cached phrases.
+  `voice: ""` (every named voice returns 500). Default voice (user decision): no voice design is sent,
+  so each phrase gets a random speaker, but it sounds Macedonian. Designed voices (`TTS_VOICE`, sent as
+  `instructions`, e.g. "male, low pitch") keep one speaker but sounded Russian. The gateway drops
+  `language`, `ref_audio`, `seed`, and rejects "macedonian accent". Changing `TTS_VOICE` means bumping
+  `VOICE_VERSION` in `Speaker.kt` so phones drop cached phrases.
 - Phone contacts (`data/PhoneContacts.kt`, READ_CONTACTS + READ_CALL_LOG): address book ranked by
   call log (90 days, 14-day half-life). Shown as "Често" tiles and used when a spoken name matches no
   family contact. Numbers never leave the phone; only the names of the shown "Често" tiles go with
   each `/voice` turn (`context.phone_contacts`, max 20) as ASR hints and LLM contacts, never stored.
+  Names may be Cyrillic or Latin: `util/Translit.kt` gives one ASCII key per name ("Ѓорѓи" = "Gjorgji" =
+  "Đorđi") for `PhoneActions.resolve`, and Latin names go to the backend in Cyrillic.
+- `call_back` (`which`: missed/incoming/last): "кој ме барал", "врати повик"; `PhoneContacts.lastCall`
+  reads the call log and the phone asks "Да се јавам на …?".
+- SMS (`send_sms`) is voice only, no button (user decision): the phone reads the message back and sends
+  only on a spoken "да" (`Pending.ConfirmSms`, `PhoneActions.sendSms`).
+- Tests: `./gradlew testDebugUnitTest` (JVM: transliteration, contact matching). On an emulator:
+  `bash scripts/seed-emulator.sh` once, then `./gradlew connectedDebugAndroidTest` (address book, call
+  log, real SMS send; the SMS test runs on emulators only).
 - New-therapy notifications (`therapy/`, no FCM, user decision): `TherapyCheckWorker` loads
   `/device/config` every 5 min, also with the app closed (self-chaining one-time WorkManager jobs,
   because periodic work has a 15-min floor; Doze can defer runs). It re-arms dose reminders and posts

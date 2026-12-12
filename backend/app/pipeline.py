@@ -7,9 +7,10 @@ Returns what the phone needs:
 
 import json
 import logging
+import re
 import time
 
-from app import grounding, info
+from app import grounding, healthdata, info
 from app.config import settings
 from app.llm import get_provider
 from app.llm.base import ToolCall, ToolOutcome
@@ -29,7 +30,9 @@ def _run_data_tool(repo, senior_id: str, call: ToolCall):
     a = call.args
     match call.name:
         case "get_lab_results":
-            return repo.lab_results(senior_id, a.get("test"))
+            return healthdata.lab_results(repo, senior_id, a.get("test"))
+        case "get_vitals":
+            return healthdata.vitals(repo, senior_id)
         case "get_latest_findings":
             return repo.findings(senior_id, a.get("kind"))
         case "get_therapy":
@@ -107,7 +110,7 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
         trace["refused"] = run.refused
         return _finish(repo, senior_id, device_id, trace, t0, say=SAY_NOT_UNDERSTOOD, expects_reply=True)
 
-    say = run.text
+    say = re.sub(r"[*_#`]+", "", run.text).strip()  # read aloud: markdown marks would be spoken
     # 3. Grounding: only when health data was used.
     if data_results:
         g = grounding.check(say, data_results, extra_allowed=ctx["local_time"])

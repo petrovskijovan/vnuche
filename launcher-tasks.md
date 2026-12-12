@@ -135,7 +135,7 @@ vezilka/
   - Channel order: the contact's `preferred_channel`, falling back to Viber, then WhatsApp, then GSM (per A4 results).
   - Nickname lookup is fuzzy (Macedonian declension: "ќерка ми", "ќерката", "на Марија"). If several match, ask a yes/no question using the labels.
   - Done when "Јави ѝ на ќерка ми" calls the right contact and two "Марко"s trigger the question.
-- [ ] **B14 SMS** · P1
+- [ ] **B14 SMS** · P1 (built: voice only, read back + spoken "да"; sends on the emulator, real-phone check left)
   - `SmsManager.divideMessage` + `sendMultipartTextMessage`. Cyrillic SMS is 70 characters per segment.
   - Read the message back before sending: "Ќе му пратам на Марко: Добро сум. Да пратам?"
   - Done when the SMS arrives on a teammate's phone.

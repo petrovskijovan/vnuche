@@ -39,6 +39,41 @@ object PhoneContacts {
         }.sortedWith(compareByDescending<Ranked> { it.score }.thenBy { it.contact.nickname })
     }
 
+    /**
+     * The newest call of the asked kind from the call log, for "кој ме барал" / "врати повик".
+     * [which]: "missed" (missed or rejected), "incoming" (answered), anything else = the last call.
+     * The name is the call log's cached name, else the address-book name, else null (unknown number).
+     */
+    fun lastCall(context: Context, which: String): Contact? {
+        if (!granted(context, Manifest.permission.READ_CALL_LOG)) return null
+        val types = when (which) {
+            "missed" -> setOf(CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE)
+            "incoming" -> setOf(CallLog.Calls.INCOMING_TYPE)
+            else -> setOf(CallLog.Calls.INCOMING_TYPE, CallLog.Calls.OUTGOING_TYPE, CallLog.Calls.MISSED_TYPE,
+                CallLog.Calls.REJECTED_TYPE)
+        }
+        val args = Bundle().apply {
+            putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
+            putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            putInt(ContentResolver.QUERY_ARG_LIMIT, 50)
+        }
+        return runCatching {
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.CACHED_NAME),
+                args, null,
+            )?.use { cur ->
+                while (cur.moveToNext()) {
+                    val number = cur.getString(0)?.trim().orEmpty()
+                    if (cur.getInt(1) !in types || key(number).length < 6) continue // hidden or private numbers
+                    val name = cur.getString(2)?.trim().orEmpty()
+                    return@use Contact(nickname = name, phone = number, fromPhone = true)
+                }
+                null
+            }
+        }.onFailure { Log.w(TAG, "call log unavailable", it) }.getOrNull()
+    }
+
     /** Last 8 digits: matches "+38970111222", "070 111 222" and "70111222" as one number. */
     fun key(phone: String): String = phone.filter(Char::isDigit).takeLast(8)
 

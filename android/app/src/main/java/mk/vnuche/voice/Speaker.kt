@@ -99,7 +99,7 @@ class Speaker(
                 if (released) return
                 released = true
                 stopPlayback = null
-                runCatching { mp.stop() }
+                try { mp.stop() } catch (_: IllegalStateException) { } // never prepared or already stopped
                 mp.release()
                 if (cont.isActive) cont.resume(Unit)
             }
@@ -137,6 +137,6 @@ class Speaker(
         const val DEFAULT_RATE = 0.85f
         const val SERVER_TIMEOUT_MS = 12_000L
         const val MAX_CACHED = 300
-        const val VOICE_VERSION = 2 // 2: fixed male voice ("male, low pitch")
+        const val VOICE_VERSION = 3 // 3: default OmniVoice voice again (2 was "male, low pitch")
     }
 }

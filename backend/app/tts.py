@@ -1,9 +1,9 @@
 """Text-to-speech through the VEZILKA gateway (`/audio/speech`, OmniVoice, Macedonian).
 
 Many Android phones have no Macedonian voice, so the phone plays this WAV (it has no on-device
-fallback). Every phrase uses one fixed designed voice (`settings.tts_voice`, sent as
-`instructions`): with an empty voice the gateway picks a new speaker per phrase, so the app would
-switch between men and women. The gateway ignores `voice` names, `ref_audio` and `language`.
+fallback). By default no voice design is sent: the gateway then picks a speaker per phrase, which
+sounds the most Macedonian. A designed voice (`settings.tts_voice`, sent as `instructions`) keeps one
+speaker but gave a Russian accent. The gateway ignores `voice` names, `ref_audio`, `language` and `seed`.
 A small in-memory cache keeps repeated phrases ("Ве слушам", greetings, not-understood) instant.
 """
 
@@ -37,10 +37,9 @@ def synthesize(text: str) -> bytes:
     if text in _cache:
         _cache.move_to_end(text)
         return _cache[text]
-    body = {
-        "model": settings.tts_model, "voice": "", "input": text, "response_format": "wav",
-        "instructions": settings.tts_voice,
-    }
+    body = {"model": settings.tts_model, "voice": "", "input": text, "response_format": "wav"}
+    if settings.tts_voice:
+        body["instructions"] = settings.tts_voice
     for attempt in range(_BUSY_RETRIES + 1):
         r = _gateway().post("/audio/speech", json=body)
         # The gateway serves one request per key and model at a time; wait briefly when busy.

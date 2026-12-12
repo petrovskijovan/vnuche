@@ -13,22 +13,14 @@ import json
 import re
 from dataclasses import dataclass
 
+from app import medterms
+
 DRUG_LEXICON = [
     "амлодипин", "метформин", "бисопролол", "аналгин", "бруфен", "ибупрофен", "аспирин",
     "кардиопирин", "енап", "еналаприл", "лизиноприл", "аторвастатин", "розувастатин",
     "симвастатин", "левотироксин", "омепразол", "пантопразол", "варфарин", "фуросемид",
     "глукофаж", "инсулин", "парацетамол", "диклофенак", "лосартан", "рамиприл",
 ]
-
-# Everyday words for lab tests, so "шеќерот е покачен" counts as mentioning Глукоза.
-TEST_ALIASES = {
-    "глукоза": ["шеќер", "глукоз"],
-    "хемоглобин": ["хемоглобин", "крвта"],
-    "холестерол": ["холестерол", "маснотии"],
-    "триглицериди": ["триглицерид", "маснотии"],
-    "креатинин": ["креатинин", "бубрези"],
-    "тсх": ["тироид", "штитна", "тсх"],
-}
 
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)?")
 _NORMAL_CLAIM = re.compile(r"уредн|нормалн|во ред|во граници")
@@ -88,8 +80,8 @@ def _notes(results: list) -> list[str]:
 
 
 def _mentioned(test_name: str, answer: str) -> bool:
-    name = test_name.lower()
-    return name[:5] in answer or any(alias in answer for alias in TEST_ALIASES.get(name, []))
+    # Everyday words count too (app/medterms.py): "шеќерот е покачен" mentions Глукоза.
+    return medterms.mentioned(test_name, answer)
 
 
 def check(answer: str, results: list, extra_allowed: str = "") -> GroundingResult:

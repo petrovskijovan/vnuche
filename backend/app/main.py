@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Respon
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app import caregiver, doctor, download, pipeline
+from app import caregiver, doctor, download, medterms, pipeline
 from app.auth import require_device, require_user
 from app.repo import get_repo
 from app.vitals import routes as vitals_routes
@@ -70,7 +70,7 @@ def voice(
             raise HTTPException(413, "audio too long")
         from app import asr
         hints = ([c["nickname"] for c in repo.contacts(senior_id)] + phone_contacts
-                 + [m["name"] for m in repo.medications(senior_id)])
+                 + [m["name"] for m in repo.medications(senior_id)] + medterms.asr_hints())
         transcript = asr.transcribe(data, hints)
         del data  # audio is never stored
     elif text:

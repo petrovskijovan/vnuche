@@ -23,10 +23,10 @@ class Settings:
     asr_model: str = os.getenv("ASR_MODEL", "whisper")  # gateway model: whisper, moonshine-base, moonshine-tiny
     asr_local_model: str = os.getenv("ASR_LOCAL_MODEL", "small")  # faster-whisper name or path
     tts_model: str = os.getenv("TTS_MODEL", "omnivoice")
-    # OmniVoice voice design. Without it the gateway picks a different speaker for every phrase
-    # (male or female). "male, low pitch" gave the most stable male voice (F0 149-167 Hz over 8
-    # phrases, same output for the same text). Valid items: gender, age, pitch, style, accent.
-    tts_voice: str = os.getenv("TTS_VOICE", "male, low pitch")
+    # OmniVoice voice design, sent as `instructions` when set (e.g. "male, low pitch"). Empty by
+    # default: every designed voice we tried spoke Macedonian with a Russian accent, and the gateway
+    # drops `language`, so the default voice (a random speaker per phrase) sounds the most Macedonian.
+    tts_voice: str = os.getenv("TTS_VOICE", "")
     # Doctor panel OCR (app/ocr.py): paddleocr-v8 via /ocr, dots.mocr (vision chat) as fallback.
     ocr_model: str = os.getenv("OCR_MODEL", "dots.mocr")  # vision chat model (/chat/completions)
     ocr_fallback_model: str = os.getenv("OCR_FALLBACK_MODEL", "paddleocr-v8")  # /ocr model

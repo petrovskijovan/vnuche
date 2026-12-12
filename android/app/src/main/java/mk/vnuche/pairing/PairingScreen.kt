@@ -18,12 +18,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +45,8 @@ import mk.vnuche.ui.VnucheColors
  */
 @Composable
 fun PairingScreen(error: String?, onSubmit: (String) -> Unit) {
-    var code by rememberSaveable { mutableStateOf("") }
+    val state = rememberTextFieldState()
+    val code = state.text.toString()
     Column(
         Modifier.fillMaxSize().background(VnucheBrushes.Screen).safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
@@ -63,11 +65,12 @@ fun PairingScreen(error: String?, onSubmit: (String) -> Unit) {
 
         // Six separate digit boxes over one hidden text field.
         BasicTextField(
-            value = code,
-            onValueChange = { v -> code = v.filter(Char::isDigit).take(6) },
-            singleLine = true,
+            state = state,
+            inputTransformation = InputTransformation { if (!asCharSequence().all(Char::isDigit)) revertAllChanges() }
+                .then(InputTransformation.maxLengthTrim(6)),
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            decorationBox = {
+            decorator = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     repeat(6) { i ->
                         val filled = i < code.length

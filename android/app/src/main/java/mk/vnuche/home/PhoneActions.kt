@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
 import mk.vnuche.data.Contact
+import mk.vnuche.util.Translit
 
 /** Executes phone actions. Everything here runs only after the senior confirmed or a countdown ran out. */
 object PhoneActions {
@@ -23,20 +26,50 @@ object PhoneActions {
     }
 
     /**
-     * Finds contacts the senior meant. Matches the nickname or label, ignoring case and
-     * possessive filler ("ќерка ми" ~ "ќерката", "Марко синот" ~ Марко + label синот).
+     * Sends an SMS (split into parts if long). Voice only: runs after the senior heard the message
+     * read back and said "да". Returns false when SEND_SMS is not granted or sending failed.
+     */
+    fun sendSms(context: Context, phone: String, text: String): Boolean {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
+        return runCatching {
+            val sms = if (Build.VERSION.SDK_INT >= 31) {
+                context.getSystemService(SmsManager::class.java)
+            } else {
+                @Suppress("DEPRECATION") SmsManager.getDefault()
+            }
+            sms.sendMultipartTextMessage(phone, null, sms.divideMessage(text), null, null)
+        }.isSuccess
+    }
+
+    /**
+     * Finds contacts the senior meant. Matches the nickname or label, ignoring case, possessive filler
+     * ("ќерка ми" ~ "ќерката", "Марко синот" ~ Марко + label синот) and the alphabet: the model says
+     * "Ѓорѓи Петровиќ", the address book may say "Gjorgji Petrovic" or "Đorđi Petrović" ([Translit.key]).
+     * Contacts matching more of the spoken words win; whole-word matches beat partial ones.
      */
     fun resolve(spoken: String, contacts: List<Contact>): List<Contact> {
-        val words = norm(spoken).split(" ").filter { it.length >= 3 && it !in FILLER }
+        val words = spoken.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").split(Regex("\\s+"))
+            .filter { it !in FILLER }
+            .flatMap { Translit.key(it).split(" ") }
+            .filter { it.length >= 3 }
         if (words.isEmpty()) return emptyList()
         val scored = contacts.map { c ->
-            val hay = norm("${c.nickname} ${c.label.orEmpty()}")
-            c to words.count { w -> hay.contains(w.take(4)) }
+            val hay = Translit.key("${c.nickname} ${c.label.orEmpty()}").split(" ").filter { it.isNotEmpty() }
+            c to words.sumOf { w -> wordScore(w, hay) }
         }.filter { it.second > 0 }
         val best = scored.maxOfOrNull { it.second } ?: return emptyList()
         return scored.filter { it.second == best }.map { it.first }
     }
 
-    private val FILLER = setOf("ајде", "јави", "викни", "на", "ми", "му", "ѝ", "го", "ја")
-    private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+    /** 3 = same word, 2 = same start ("kerka" ~ "kerkata"), 1 = inside another word, 0 = no match. */
+    private fun wordScore(w: String, hay: List<String>): Int = when {
+        hay.any { it == w } -> 3
+        hay.any { h -> h.length >= 3 && (h.startsWith(w.take(4)) || w.startsWith(h.take(4))) } -> 2
+        hay.any { it.contains(w.take(4)) } -> 1
+        else -> 0
+    }
+
+    private val FILLER = setOf("ајде", "јави", "викни", "на", "ми", "му", "ѝ", "и", "го", "ја", "се", "до", "порака", "пиши")
 }

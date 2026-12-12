@@ -33,6 +33,7 @@ import mk.vnuche.data.Medication
 import mk.vnuche.data.PhoneContacts
 import mk.vnuche.data.VoiceAction
 import mk.vnuche.reminders.ReminderScheduler
+import mk.vnuche.util.Translit
 import mk.vnuche.data.VoiceResponse
 import mk.vnuche.voice.Earcon
 import mk.vnuche.voice.FastPath
@@ -94,8 +95,11 @@ data class HomeUi(
 
 /** A question the phone asked and is waiting on a yes/no answer for. */
 private sealed interface Pending {
-    /** Several contacts match; asking about [options].first(). */
-    data class ChooseContact(val options: List<Contact>) : Pending
+    /** Several contacts match; asking about [options].first(). [sms] set: a message to send, not a call. */
+    data class ChooseContact(val options: List<Contact>, val sms: String? = null) : Pending
+
+    /** The message was read back; sent only on a spoken "да" (SMS is voice only, no button). */
+    data class ConfirmSms(val contact: Contact, val text: String) : Pending
 }
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -265,7 +269,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
             setPhase(Phase.THINKING)
             val resp = try {
-                c.api.voice(wav, null, deviceUnlocked(), _ui.value.frequent.map { it.displayName })
+                // Latin names go in Cyrillic: the senior speaks Macedonian and the model answers in Cyrillic.
+                c.api.voice(wav, null, deviceUnlocked(), _ui.value.frequent.map { Translit.toCyrillic(it.displayName) })
             } catch (e: Exception) {
                 say("Немам врска со интернет. Притиснете ја сликата за да се јавите.")
                 return@launch
@@ -309,30 +314,86 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             "emergency" -> startSos(critical = action.arg("severity") == "critical")
             "call_contact" -> {
                 val spoken = action.arg("nickname").orEmpty()
-                // Family tiles first; then anyone in the phone's address book, most called first.
-                val matches = PhoneActions.resolve(spoken, _ui.value.contacts)
-                    .ifEmpty { PhoneActions.resolve(spoken, phoneBook).take(MAX_CHOICES) }
+                val matches = findContacts(spoken)
                 when (matches.size) {
                     0 -> say("Не најдов контакт „$spoken“.")
                     1 -> offerCall(matches.first())
                     else -> askAbout(matches)
                 }
             }
-            // TODO(B14) send_sms, TODO(B15) read_messages, TODO(B18) set_reminder
+            "call_back" -> {
+                val which = action.arg("which") ?: "last"
+                val last = withContext(Dispatchers.IO) { PhoneContacts.lastCall(ctx, which) }
+                if (last == null) {
+                    say(if (which == "missed") "Немате пропуштени повици." else "Не најдов скорешен повик.")
+                } else {
+                    offerCall(named(last))
+                }
+            }
+            "send_sms" -> {
+                val spoken = action.arg("nickname").orEmpty()
+                val text = action.arg("message").orEmpty().trim()
+                val matches = findContacts(spoken)
+                when {
+                    text.isEmpty() -> say("Кажете ми на кого и што да напишам во пораката.")
+                    matches.isEmpty() -> say("Не најдов контакт „$spoken“.")
+                    matches.size == 1 -> confirmSms(matches.first(), text)
+                    else -> askAbout(matches, sms = text)
+                }
+            }
+            // TODO(B15) read_messages, TODO(B18) set_reminder
             else -> say("Тоа уште не го знам да го направам.")
         }
+    }
+
+    /** Family tiles first; then anyone in the phone's address book (Cyrillic or Latin), most called first. */
+    private fun findContacts(spoken: String): List<Contact> =
+        PhoneActions.resolve(spoken, _ui.value.contacts)
+            .ifEmpty { PhoneActions.resolve(spoken, phoneBook).take(MAX_CHOICES) }
+
+    /** A call-log entry with the best name we have: family tile, address book, else the digits. */
+    private fun named(entry: Contact): Contact {
+        val k = PhoneContacts.key(entry.phone)
+        val known = (_ui.value.contacts + phoneBook).firstOrNull { PhoneContacts.key(it.phone) == k }
+        return when {
+            known != null -> known
+            entry.nickname.isNotBlank() -> entry
+            else -> entry.copy(nickname = "бројот ${entry.phone.chunked(3).joinToString(" ")}")
+        }
+    }
+
+    /** Reads the message back; it is sent only after a spoken "да". */
+    private suspend fun confirmSms(contact: Contact, text: String) {
+        pending = Pending.ConfirmSms(contact, text)
+        say("Пораката за ${Translit.toCyrillic(contact.displayName)} гласи: „$text“. Да ја испратам?")
+        listenAfterThisTurn()
+    }
+
+    private suspend fun sendSms(contact: Contact, text: String) {
+        if (!hasPermission(Manifest.permission.SEND_SMS)) {
+            say("Дозволете испраќање пораки во поставките.")
+            return
+        }
+        val ok = withContext(Dispatchers.IO) { PhoneActions.sendSms(ctx, contact.phone, text) }
+        say(if (ok) "Пораката е испратена." else "Пораката не се испрати. Обидете се пак.")
     }
 
     /** Calls only after a tap on "Повикај сега" or a spoken "да". */
     private suspend fun offerCall(contact: Contact) {
         pending = Pending.ChooseContact(listOf(contact))
-        say("Да се јавам на ${contact.displayName}?", ChatAction.Call(contact))
+        say("Да се јавам на ${Translit.toCyrillic(contact.displayName)}?", ChatAction.Call(contact))
     }
 
-    private suspend fun askAbout(options: List<Contact>) {
-        pending = Pending.ChooseContact(options)
-        say("Мислите на ${options.first().displayName}?", ChatAction.Call(options.first()))
-        // Listen for the yes/no answer as soon as the current turn finishes.
+    private suspend fun askAbout(options: List<Contact>, sms: String? = null) {
+        pending = Pending.ChooseContact(options, sms)
+        val first = options.first()
+        // SMS is voice only: no button, the answer is a spoken "да" or "не".
+        say("Мислите на ${Translit.toCyrillic(first.displayName)}?", if (sms == null) ChatAction.Call(first) else null)
+        listenAfterThisTurn()
+    }
+
+    /** Listens for the yes/no answer as soon as the current turn finishes. */
+    private suspend fun listenAfterThisTurn() {
         val current = currentCoroutineContext()[Job]
         viewModelScope.launch { current?.join(); startTurn() }
     }
@@ -340,10 +401,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun answerPending(p: Pending, yes: Boolean) {
         when (p) {
             is Pending.ChooseContact -> when {
+                yes && p.sms != null -> confirmSms(p.options.first(), p.sms)
                 yes -> callWithCountdown(p.options.first())
-                p.options.size > 1 -> askAbout(p.options.drop(1))
+                p.options.size > 1 -> askAbout(p.options.drop(1), p.sms)
                 else -> say("Добро, откажано.")
             }
+            is Pending.ConfirmSms -> if (yes) sendSms(p.contact, p.text) else say("Добро, не ја испратив.")
         }
     }
 
@@ -442,7 +505,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         /** Countdown lines are prefetched; an uncached one may wait this long, then the countdown runs silent. */
         private const val COUNTDOWN_VOICE_WAIT_MS = 1500L
 
-        private fun callLine(contact: Contact) = "Се јавувам на ${contact.displayName}."
+        private fun callLine(contact: Contact) = "Се јавувам на ${Translit.toCyrillic(contact.displayName)}."
         private fun sosLine(who: String) = "За 5 секунди ги викам $who. Притиснете откажи ако не треба."
 
         /** Spoken without the network: cached ahead of time. */
@@ -453,6 +516,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             "Немам врска со интернет. Притиснете ја сликата за да се јавите.",
             "Дозволете го микрофонот во поставките.",
             "Тоа уште не го знам да го направам.",
+            "Пораката е испратена.", "Добро, не ја испратив.",
         )
 
         /** "Во 20:00: Метформин (за шеќер)" — next dose today, else the first one tomorrow. */
