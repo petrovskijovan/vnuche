@@ -81,6 +81,13 @@
   .status input { display: none; }
   .status input:checked + span { font-weight: 700; }
   .status label:has(input:checked) { border-color: var(--green); background: var(--green-tint); }
+  .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1100px) { .cols3 { grid-template-columns: 1fr; } }
+  .rescol { display: flex; flex-direction: column; min-width: 0; background: var(--bg-low); border-radius: 14px; padding: 10px; }
+  .rescol h3 { margin: 2px 4px 10px; font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; }
+  .rescol .scroll { max-height: 560px; overflow-y: auto; padding-right: 4px; }
+  .rescol .result { background: #fff; }
+  .rescol .result.draft { background: #FFFDF8; }
   .result { border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
   .result.draft { border-style: dashed; background: #FFFDF8; }
   .result .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -231,11 +238,15 @@
     </div>
   </div>
 
-  <div class="grid2">
-    <div class="card">
-      <h2>Резултати и белешки</h2>
-      <div data-f="results"></div>
+  <div class="card">
+    <h2>Резултати и белешки</h2>
+    <div class="cols3">
+      <div class="rescol"><h3>Лабораторија <span data-f="nLabs"></span></h3><div class="scroll" data-f="resLabs"></div></div>
+      <div class="rescol"><h3>Наоди <span data-f="nFindings"></span></h3><div class="scroll" data-f="resFindings"></div></div>
+      <div class="rescol"><h3>Белешки <span data-f="nNotes"></span></h3><div class="scroll" data-f="resNotes"></div></div>
     </div>
+  </div>
+  <div>
     <div class="card">
       <h2>Документи (PDF)</h2>
       <div class="drop" data-f="drop">Довлечете PDF овде или <b>кликнете за прикачување</b><br><span class="muted">до 10 MB · видливо само за лекарот додека не се објави</span></div>
@@ -454,17 +465,20 @@ async function openPatient(id) {
         ${kind !== "notes" ? `<button class="btn ghost small" data-att="${kind}/${esc(r.id)}">+ PDF</button>` : ""}
         <button class="btn danger small" data-del="${kind}/${esc(r.id)}">Избриши</button></div>`}
     </div>`;
-  const html = [
-    ...d.lab_panels.map(p => card("labs", p, esc(p.title), fmtDate(p.sampled_at),
+  const cols = {
+    Labs: d.lab_panels.map(p => card("labs", p, esc(p.title), fmtDate(p.sampled_at),
       `<table class="vals-view">${p.values.map(v => `<tr><td>${esc(v.test_name)}</td>
         <td class="${esc(v.flag)}">${esc(Number(v.value))} ${esc(v.unit)} ${FLAG[v.flag] || ""}</td>
         <td class="muted">${refRange(v.ref_low, v.ref_high)}</td></tr>`).join("")}</table>
        <p class="note-text">${esc(p.note)}</p>`, docLinks(docsFor("lab_panel_id", p.id)))),
-    ...d.findings.map(x => card("findings", x, esc(x.kind), fmtDate(x.performed_at),
+    Findings: d.findings.map(x => card("findings", x, esc(x.kind), fmtDate(x.performed_at),
       `<p class="note-text">${esc(x.summary)}</p><p class="note-text muted">${esc(x.note)}</p>`, docLinks(docsFor("finding_id", x.id)))),
-    ...d.notes.map(n => card("notes", n, "Белешка", fmtDate(n.published_at || n.created_at), `<p class="note-text">${esc(n.text)}</p>`)),
-  ];
-  f("results").innerHTML = html.join("") || '<div class="empty">Нема резултати.</div>';
+    Notes: d.notes.map(n => card("notes", n, "Белешка", fmtDate(n.published_at || n.created_at), `<p class="note-text">${esc(n.text)}</p>`)),
+  };
+  for (const [k, list] of Object.entries(cols)) {
+    f("res" + k).innerHTML = list.join("") || '<div class="empty">Нема записи.</div>';
+    f("n" + k).textContent = list.length || "";
+  }
 
   root.querySelectorAll("[data-pub]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm("Да се објави на пациентот? По објавувањето не може да се менува.")) return;
