@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Внуче + Здравје на глас</title>
+<title>Внуче: здравство на глас за постарите</title>
 <style>
   :root {
     --bg: #FBF8F3; --bg-low: #F2ECE2; --ink: #17201C; --muted: #5B6560; --card: #fff;
@@ -39,6 +39,14 @@
   .note { background: var(--green-tint); border-radius: 12px; padding: .9rem 1.1rem; font-size: .95rem; margin-top: 2rem; }
   code { background: var(--bg-low); padding: .1rem .35rem; border-radius: 6px; font-size: .92em; }
   footer { margin-top: 2.5rem; font-size: .9rem; color: var(--muted); }
+  .groups { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr)); }
+  .groups div { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.2rem; }
+  .groups b { display: block; margin-bottom: .25rem; }
+  .stats { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+  .stats li { background: var(--green-tint); border-radius: 12px; padding: .6rem .9rem; }
+  .stats b { color: var(--green-deep); font-size: 1.15rem; margin-right: .3rem; }
+  ol.flow { margin: 0; padding-left: 1.3rem; }
+  ol.flow li { margin: .3rem 0; }
 </style>
 </head>
 <body>
@@ -46,38 +54,56 @@
   <header>
     <div class="logo" aria-hidden="true">В</div>
     <div>
-      <h1>Внуче + Здравје на глас</h1>
-      <span class="en">Voice-first Android launcher and health assistant for elderly Macedonians</span>
+      <h1>Внуче</h1>
+      <span class="en">Voice access to healthcare for elderly Macedonians</span>
     </div>
   </header>
-  <p class="lead">Телефон со едно големо копче: „притисни и зборувај“. Ги повикува блиските, потсетува за лекови,
-    ги чита на глас резултатите и белешките од докторот, а на „ме боли во градите“ вклучува SOS.
-    Докторот објавува терапија и наоди, семејството ги гледа виталните знаци и алармите.</p>
+  <p class="lead"><b>Внуче</b> е систем што на постарите им го олеснува пристапот до здравството по дигитален пат.
+    За нив е Android-апликација со едно големо копче: „притисни и зборувај“. На македонски ги повикува
+    блиските, потсетува за лекови, ги чита на глас лабораториските резултати и белешките од докторот,
+    а кога ќе слушне опасност веднаш вклучува SOS. Сензорите за виталните знаци ги известуваат блиските
+    за ризици и нагли промени во здравјето.</p>
 
   <div class="grid">
+    <a class="card" href="/doctor">
+      <span class="step">1 · Доктор / Doctor</span>
+      <h2>Панел за доктор</h2>
+      <span class="en">Doctor panel</span>
+      <p>Автоматска најава. Додајте лек или прикачете наод (OCR го пополнува формуларот), па „Објави“.
+        Телефонот ја добива новата терапија за неколку минути.</p>
+      <span class="go">Отвори панел →</span>
+    </a>
+    <a class="card" href="/caregiver">
+      <span class="step">2 · Семејство / Caregiver</span>
+      <h2>Страница за семејство</h2>
+      <span class="en">Caregiver page</span>
+      <p>Без најава: виталните знаци на баба Вера за 7 дена, алармите со вредности,
+        земените лекови и објавените резултати од докторот.</p>
+      <span class="go">Отвори страница →</span>
+    </a>
     <a class="card primary" href="/download">
-      <span class="step">1 · Телефон / Phone</span>
+      <span class="step">3 · Телефон / Phone</span>
       <h2>Преземи ја апликацијата</h2>
       <span class="en">Download the Android APK</span>
       <p>Демо-верзија за Android 10+ со измислена пациентка, баба Вера. Никогаш не бира 194.</p>
       <span class="go">Преземи APK →</span>
     </a>
-    <a class="card" href="/doctor">
-      <span class="step">2 · Доктор / Doctor</span>
-      <h2>Панел за доктор</h2>
-      <span class="en">Doctor panel</span>
-      <p>Додајте лек или прикачете лабораториски наод (OCR го пополнува формуларот), па „Објави“.
-        Телефонот ја добива новата терапија за неколку минути.</p>
-      <span class="go">Отвори панел →</span>
-    </a>
-    <a class="card" href="/caregiver">
-      <span class="step">3 · Семејство / Caregiver</span>
-      <h2>Страница за семејство</h2>
-      <span class="en">Caregiver page</span>
-      <p>Виталните знаци на баба Вера за 7 дена, алармите со вредности и објавените резултати од докторот.</p>
-      <span class="go">Отвори страница →</span>
-    </a>
   </div>
+
+  <section>
+    <h3>За кого / Who it is for</h3>
+    <div class="groups">
+      <div><b>Постарите</b>Точен одговор за своето здравје со еден допир, без читање.</div>
+      <div><b>Докторите</b>Едноставно вчитување на наоди и резултати и известување на пациентите и блиските.</div>
+      <div><b>Блиските</b>Едноставен увид во здравјето на родителот, со аларми кога нешто не е во ред.</div>
+    </div>
+    <ul class="stats">
+      <li><b>94%+</b>точно повикани алатки</li>
+      <li><b>2–4 s</b>до одговор</li>
+      <li><b>100%</b>OCR на PDF и скен</li>
+      <li><b>0,009</b>лажни аларми дневно</li>
+    </ul>
+  </section>
 
   <section>
     <h3>Што да пробате на телефонот / What to try on the phone</h3>
@@ -92,14 +118,35 @@
   <section>
     <h3>Без телефон / Without a phone</h3>
     <p>Гласовниот асистент може да се проба и преку <a href="/docs">API-документацијата</a>:
-      <b>Authorize</b> со <code>dev-token-baba-vera</code>, потоа <code>POST /voice</code> со реченица во
-      <code>text</code> и <code>{"device_unlocked": true}</code> во <code>context</code>.</p>
+      <b>Authorize</b> со <code>dev-token-baba-vera</code>, потоа <code>POST /voice</code> → <i>Try it out</i>.
+      Во <code>text</code> внесете реченица, а во <code>context</code> ставете
+      <code>{"device_unlocked": true}</code>. Со <code>{"device_unlocked": false}</code> здравствените
+      прашања се одбиваат.</p>
+  </section>
+
+  <section>
+    <h3>Како работи / How it works</h3>
+    <p>Android-лаунчер (Kotlin, Compose) → FastAPI-бекенд (Render, Франкфурт) → VEZILKA модели;
+      Supabase Postgres (ЕУ). Секое барање поминува:</p>
+    <ol class="flow">
+      <li>регекс за итност (SOS веднаш, без чекање на моделот);</li>
+      <li>LLM со алатки: лекови, резултати, повик, SOS;</li>
+      <li>проверка за заклучен екран: здравствени податоци само на отклучен телефон;</li>
+      <li>проверка дали одговорот е заснован на податоците;</li>
+      <li>шифриран лог. Аудиото не се чува.</li>
+    </ol>
+    <p>Модели: <code>qwen4-2</code> (разбирање и алатки), <code>whisper</code> (говор во текст),
+      <code>omnivoice</code> (македонски глас), <code>dots.mocr</code> и <code>paddleocr-v8</code> (OCR на наоди;
+      докторот секогаш го проверува секој ред), HistGradientBoosting (наш, аларми од виталните знаци;
+      recall 1,00). Податоците се синтетички: витални знаци калибрирани на објавени клинички прагови и
+      лабораториски наоди без вистински пациенти.</p>
   </section>
 
   <p class="note">Серверот е на бесплатен план и заспива по 15 минути. Првото отворање може да трае до една минута.
     Сите податоци се измислени (демо).</p>
 
-  <footer>Тим Big MicheAI · Vezilka AI хакатон 2026 · модели: qwen4-2, whisper, omnivoice, dots.mocr (VEZILKA)</footer>
+  <footer>Тим Big MicheAI: Филип Бојаџиевски, Јован Петровски · Vezilka AI хакатон 2026 ·
+    тема: 6. Здравство (и 2. Јазик и говор)</footer>
 </main>
 </body>
 </html>
