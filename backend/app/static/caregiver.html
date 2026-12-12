@@ -186,6 +186,7 @@
   .med:last-child { border-bottom: 0; }
   .med b { font-size: 16px; }
   .med .times { margin-left: auto; font-weight: 600; color: var(--green-deep); font-variant-numeric: tabular-nums; }
+  .med .slots { flex-basis: 100%; margin-top: 2px; }
   /* today's medicines, above the sensors */
   .medbox { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg-low);
             border-left: 5px solid var(--green-light); }
@@ -401,6 +402,7 @@ function renderHealth() {
     const t = h.therapy.find(x => x.drug === m.name) || {};
     return `<div class="med"><b>${esc(m.name)}</b><span>${esc(m.dose)}${m.purpose ? " · " + esc(m.purpose) : ""}</span>
       <span class="times">${m.times.map(esc).join(", ")}</span>
+      ${medSlots(m)}
       ${t.schedule_text || t.note ? `<div class="muted" style="flex-basis:100%">${esc(t.schedule_text || "")}${t.note ? " · " + esc(t.note) : ""}
         ${t.start_date ? ` · од ${fmtDate(t.start_date)}` : ""}</div>` : ""}</div>`;
   }).join("");
@@ -492,12 +494,10 @@ function showDocToast(x) {
 function hhmm(s) { const m = /T(\d{2}:\d{2})/.exec(s || ""); return m ? m[1] : null; }
 function todayIso() { const p = sk(Date.now()); return `${p.y}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`; }
 
-function renderMeds(flash) {
-  const box = $("medbox");
+function todaySlots() {
   const t0 = skopjeMidnight(Date.now()), today = todayIso(), nowHm = fmtTime.format(Date.now());
   const taken = doses.filter(d => d.ts >= t0);
   const meds = (health && health.medications) || [];
-  if (!meds.length && !taken.length) { box.hidden = true; return; }
   const used = new Set(), slots = [];
   for (const m of meds) for (const time of m.times) {
     const d = taken.find(x => !used.has(x.id) && x.medication === m.name
@@ -507,11 +507,31 @@ function renderMeds(flash) {
     const overdue = nh * 60 + nm - (h * 60 + mi) > 30;
     const cls = d ? (d.late_minutes != null ? "late" : "taken") : overdue ? "missed" : "due";
     const what = d ? `✓ ${fmtTime.format(d.ts)}` : overdue ? "не е потврден" : "следува";
-    slots.push({ time, html: `<span class="slot ${cls}">${esc(time)} · ${esc(m.name)} · ${what}</span>` });
+    slots.push({ time, name: m.name, cls, what });
   }
   for (const d of taken) if (!used.has(d.id))  // voice "го зедов" or a dose time the doctor has since changed
-    slots.push({ time: fmtTime.format(d.ts), html: `<span class="slot taken">✓ ${fmtTime.format(d.ts)} · ${esc(d.medication)}</span>` });
+    slots.push({ time: fmtTime.format(d.ts), name: d.medication, cls: "taken", what: `✓ ${fmtTime.format(d.ts)}`, extra: true });
   slots.sort((a, b) => a.time.localeCompare(b.time));
+  return { meds, taken, slots };
+}
+
+// Therapy list: today's chips for one medicine, plus when it was last taken before today.
+function medSlots(m) {
+  const mine = todaySlots().slots.filter(s => s.name === m.name);
+  const t0 = skopjeMidnight(Date.now()), prev = doses.find(d => d.medication === m.name && d.ts < t0);
+  const chips = mine.map(s => `<span class="slot ${s.cls}">${s.extra ? "" : esc(s.time) + " · "}${s.what}</span>`).join("");
+  const before = !mine.some(s => s.cls === "taken" || s.cls === "late") && prev
+    ? `<span class="slot due">последно земен ${esc(fmtFull.format(prev.ts))}</span>` : "";
+  return chips || before ? `<div class="slots">${chips}${before}</div>` : "";
+}
+
+function renderMeds(flash) {
+  const box = $("medbox");
+  const { meds, taken, slots: all } = todaySlots();
+  if (!meds.length && !taken.length) { box.hidden = true; return; }
+  const slots = all.map(s => ({ time: s.time, html: s.extra
+    ? `<span class="slot taken">${s.what} · ${esc(s.name)}</span>`
+    : `<span class="slot ${s.cls}">${esc(s.time)} · ${esc(s.name)} · ${s.what}</span>` }));
   const last = taken[0];
   box.innerHTML = `<div class="head">${DOSE_ICON}Лекови денес
       <span class="muted">${taken.length} ${taken.length === 1 ? "земен" : "земени"}</span></div>
@@ -616,7 +636,7 @@ function sourceBadge(a) {
 }
 
 function renderAlerts() {
-  renderOverview(); renderMeds();
+  renderOverview(); renderMeds(); if (health) renderHealth();
   const box = $("alerts");
   const unseen = alerts.filter(a => a.status !== "seen").length;
   $("count").hidden = !unseen; $("count").textContent = unseen;

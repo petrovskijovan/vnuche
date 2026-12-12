@@ -23,9 +23,6 @@ class Settings:
     asr_model: str = os.getenv("ASR_MODEL", "whisper")  # gateway model: whisper, moonshine-base, moonshine-tiny
     asr_local_model: str = os.getenv("ASR_LOCAL_MODEL", "small")  # faster-whisper name or path
     tts_model: str = os.getenv("TTS_MODEL", "omnivoice")
-    # OmniVoice voice design, sent as `instructions` when set (e.g. "male, low pitch"). Empty by
-    # default: every designed voice we tried spoke Macedonian with a Russian accent, and the gateway
-    # drops `language`, so the default voice (a random speaker per phrase) sounds the most Macedonian.
     tts_voice: str = os.getenv("TTS_VOICE", "")
     # OmniVoice language, sent as `language`. As of 2026-12-12 the LiteLLM gateway drops this field
     # (any value, even a wrong type, returns 200; `speed` does reach OmniVoice), so it takes effect only
