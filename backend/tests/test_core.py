@@ -1,0 +1,135 @@
+"""Offline tests: no network, no database, no LLM. Run: .venv/Scripts/python -m pytest -q"""
+
+from fastapi.testclient import TestClient
+
+from app import grounding, pipeline
+from app.llm.base import RunResult, ToolCall
+from app.repo import DEMO_DEVICE_TOKEN, DEMO_SENIOR_ID, FixtureRepo
+from app.safety import detect_emergency
+
+
+# ---------------------------------------------------------------- safety
+
+def test_emergency_critical():
+    for t in ["Ме стега во градите", "не можам да дишам", "Ме боли срцето многу",
+              "Паднав и не можам да станам", "Ми се одзеде левата рака"]:
+        em = detect_emergency(t)
+        assert em and em.severity == "critical", t
+
+
+def test_emergency_urgent():
+    for t in ["Помош!", "Лошо ми е", "Јави се на Брза помош"]:
+        em = detect_emergency(t)
+        assert em and em.severity == "urgent", t
+
+
+def test_no_false_emergency():
+    for t in ["Јави ѝ на ќерка ми", "Како ми е шеќерот?", "Ги испив таблетите за притисок",
+              "Што рече докторката за ехото?", "Ми треба помош со телевизорот утре"]:
+        assert detect_emergency(t) is None, t
+
+
+# ---------------------------------------------------------------- grounding
+
+LABS = FixtureRepo().lab_results(DEMO_SENIOR_ID)
+
+
+def test_grounded_answer_passes():
+    a = "Резултатите од 3 декември се готови. Шеќерот е 7,2, малку покачен. Другите вредности се уредни."
+    assert grounding.check(a, [LABS]).ok
+
+
+def test_invented_number_fails():
+    g = grounding.check("Шеќерот Ви е 6,8.", [LABS])
+    assert not g.ok and "6.8" in g.reason
+    assert "Докторот напиша" in g.fallback_text
+
+
+def test_all_normal_claim_hiding_high_value_fails():
+    assert not grounding.check("Сите вредности се уредни.", [LABS]).ok
+
+
+def test_invented_drug_fails():
+    therapy = FixtureRepo().therapy(DEMO_SENIOR_ID)
+    assert not grounding.check("Пијте Аспирин наутро.", [therapy]).ok
+    assert grounding.check("Метформинот се пие навечер во 20 часот.", [therapy]).ok
+
+
+def test_high_claim_needs_high_flag():
+    labs = {"panels": [{**LABS["panels"][0], "values": [v for v in LABS["panels"][0]["values"]
+                                                        if v["flag"] == "normal"]}]}
+    assert not grounding.check("Холестеролот е покачен.", [labs]).ok
+
+
+# ---------------------------------------------------------------- pipeline
+
+class FakeProvider:
+    """Calls the given tools in order, then answers with `text`."""
+    name = "fake"
+
+    def __init__(self, calls, text=""):
+        self.calls, self.text = calls, text
+
+    def run(self, system, user, tools, execute):
+        r = RunResult(provider=self.name)
+        for name, args in self.calls:
+            c = ToolCall(name, args)
+            r.calls.append(c)
+            if execute(c).stop:
+                r.stopped_on = c
+                return r
+        r.text = self.text
+        return r
+
+
+def _turn(monkeypatch, provider, transcript, unlocked=True):
+    monkeypatch.setattr(pipeline, "get_provider", lambda name=None: provider)
+    return pipeline.handle_turn(FixtureRepo(), DEMO_SENIOR_ID, None, transcript, unlocked)
+
+
+def test_emergency_skips_llm(monkeypatch):
+    def boom(name=None):
+        raise AssertionError("LLM must not be called")
+    monkeypatch.setattr(pipeline, "get_provider", boom)
+    out = pipeline.handle_turn(FixtureRepo(), DEMO_SENIOR_ID, None, "Ме стега во градите", True)
+    assert out["action"] == {"type": "emergency", "args": {"severity": "critical", "reason": "Ме стега во градите"}}
+
+
+def test_health_answer_grounded(monkeypatch):
+    p = FakeProvider([("get_lab_results", {"test": None})], "Шеќерот е 7,2, малку покачен.")
+    out = _turn(monkeypatch, p, "Како ми е шеќерот?")
+    assert out["say"] == "Шеќерот е 7,2, малку покачен." and out["trace"]["grounding"]["ok"]
+
+
+def test_hallucinated_health_answer_replaced(monkeypatch):
+    p = FakeProvider([("get_lab_results", {"test": None})], "Сите вредности Ви се уредни.")
+    out = _turn(monkeypatch, p, "Како ми се резултатите?")
+    assert out["say"].startswith("Докторот напиша: Шеќерот е малку покачен")
+
+
+def test_locked_device_refuses_health(monkeypatch):
+    p = FakeProvider([("get_lab_results", {"test": None})], "should not be used")
+    out = _turn(monkeypatch, p, "Како ми е шеќерот?", unlocked=False)
+    assert out["say"] == pipeline.SAY_LOCKED
+
+
+def test_phone_action_returned(monkeypatch):
+    p = FakeProvider([("call_contact", {"nickname": "ќерка ми"})])
+    out = _turn(monkeypatch, p, "Јави ѝ на ќерка ми")
+    assert out["action"] == {"type": "call_contact", "args": {"nickname": "ќерка ми"}} and out["say"] == ""
+
+
+# ---------------------------------------------------------------- API
+
+def test_voice_endpoint_text_mode(monkeypatch):
+    import app.repo as repo_mod
+    from app.main import app
+    monkeypatch.setattr(repo_mod, "_repo", FixtureRepo())
+    monkeypatch.setattr(pipeline, "get_provider", lambda name=None: FakeProvider([], "Сега е 10 часот."))
+    c = TestClient(app)
+    assert c.post("/voice", data={"text": "Колку е часот?"}).status_code == 401
+    r = c.post("/voice", headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"},
+               data={"text": "Колку е часот?", "context": '{"device_unlocked": true}'})
+    assert r.status_code == 200 and r.json()["say"] == "Сега е 10 часот." and "trace" not in r.json()
+    cfg = c.get("/device/config", headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"}).json()
+    assert cfg["senior"]["address_as"] == "баба Веро" and len(cfg["contacts"]) == 4

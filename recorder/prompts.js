@@ -1,0 +1,66 @@
+// Prompts the senior reads aloud (command, medical) or answers freely (free).
+// IDs are stable: never reuse or renumber an ID once recordings exist for it.
+window.CATEGORY_LABELS = {
+  command: 'Наредба за телефонот',
+  medical: 'Здравје',
+  free: 'Слободен одговор',
+};
+
+window.PROMPTS = [
+  // Phone commands (Внуче launcher)
+  { id: 'c01', category: 'command', text: 'Јави ѝ на ќерка ми.' },
+  { id: 'c02', category: 'command', text: 'Јави му на синот.' },
+  { id: 'c03', category: 'command', text: 'Ајде јави му на зетот.' },
+  { id: 'c04', category: 'command', text: 'Што ми пишаа?' },
+  { id: 'c05', category: 'command', text: 'Прочитај ми ја пораката од Марко.' },
+  { id: 'c06', category: 'command', text: 'Кажи му на Марко дека сум добро.' },
+  { id: 'c07', category: 'command', text: 'Кој ми ѕвони?' },
+  { id: 'c08', category: 'command', text: 'Потсети ме за лекарот во петок.' },
+  { id: 'c09', category: 'command', text: 'Потсети ме да ги пијам таблетите во девет.' },
+  { id: 'c10', category: 'command', text: 'Ќе врне ли денеска?' },
+  { id: 'c11', category: 'command', text: 'Колку е часот?' },
+  { id: 'c12', category: 'command', text: 'Кој ден е денеска?' },
+  { id: 'c13', category: 'command', text: 'Помош!' },
+  { id: 'c14', category: 'command', text: 'Лошо ми е.' },
+  { id: 'c15', category: 'command', text: 'Јави се на Брза помош.' },
+  { id: 'c16', category: 'command', text: 'Стоп.' },
+  { id: 'c17', category: 'command', text: 'Да.' },
+  { id: 'c18', category: 'command', text: 'Не.' },
+  { id: 'c19', category: 'command', text: 'Повтори, не те слушнав.' },
+  { id: 'c20', category: 'command', text: 'Зборувај побавно.' },
+
+  // Health questions, symptoms, drug and lab names (Здравје на глас)
+  { id: 'm01', category: 'medical', text: 'Дали ми се готови резултатите од крв?' },
+  { id: 'm02', category: 'medical', text: 'Колку ми е шеќерот?' },
+  { id: 'm03', category: 'medical', text: 'Дали ми е покачен холестеролот?' },
+  { id: 'm04', category: 'medical', text: 'Што рече докторката за ехото?' },
+  { id: 'm05', category: 'medical', text: 'Кога треба да го пијам Метформинот?' },
+  { id: 'm06', category: 'medical', text: 'Дали да го пијам Амлодипинот наутро или навечер?' },
+  { id: 'm07', category: 'medical', text: 'Ги испив таблетите за притисок.' },
+  { id: 'm08', category: 'medical', text: 'Ми снема Аналгин.' },
+  { id: 'm09', category: 'medical', text: 'Може ли Бруфен со Аспирин?' },
+  { id: 'm10', category: 'medical', text: 'Колку ми е хемоглобинот?' },
+  { id: 'm11', category: 'medical', text: 'Какви ми се триглицеридите?' },
+  { id: 'm12', category: 'medical', text: 'Дали е добар креатининот?' },
+  { id: 'm13', category: 'medical', text: 'Што покажа ЕКГ-то?' },
+  { id: 'm14', category: 'medical', text: 'Готов ли е рендгенот на белите дробови?' },
+  { id: 'm15', category: 'medical', text: 'Ме стега во градите.' },
+  { id: 'm16', category: 'medical', text: 'Не можам да дишам.' },
+  { id: 'm17', category: 'medical', text: 'Ми се врти во главата.' },
+  { id: 'm18', category: 'medical', text: 'Ми е висок притисокот, сто и осумдесет на сто.' },
+  { id: 'm19', category: 'medical', text: 'Шеќерот ми е девет и пол.' },
+  { id: 'm20', category: 'medical', text: 'Ме боли левата рака.' },
+  { id: 'm21', category: 'medical', text: 'Сакам да ме побара докторката.' },
+  { id: 'm22', category: 'medical', text: 'Кога ми е контролата?' },
+  { id: 'm23', category: 'medical', text: 'Да престанам ли со таблетите?' },
+  { id: 'm24', category: 'medical', text: 'Ми треба нов рецепт за Бисопролол.' },
+  { id: 'm25', category: 'medical', text: 'Ми отече ногата.' },
+
+  // Free speech: the senior answers in their own words; transcript is filled in later
+  { id: 'f01', category: 'free', text: 'Како се чувствувате денеска?' },
+  { id: 'f02', category: 'free', text: 'Што појадувавте утрово?' },
+  { id: 'f03', category: 'free', text: 'Кои лекови ги пиете и кога?' },
+  { id: 'f04', category: 'free', text: 'Раскажете кога последен пат бевте кај лекар.' },
+  { id: 'f05', category: 'free', text: 'Опишете го местото каде што живеете.' },
+  { id: 'f06', category: 'free', text: 'Што би сакале телефонот да го прави наместо вас?' },
+];

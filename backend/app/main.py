@@ -1,0 +1,103 @@
+"""Внуче backend API.
+
+Run locally:  uvicorn app.main:app --reload --port 8000   (from backend/)
+Without DATABASE_URL it serves the in-memory demo patient; device token: dev-token-baba-vera
+"""
+
+import json
+import logging
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from app import pipeline
+from app.auth import require_device, require_user
+from app.repo import get_repo
+
+logging.basicConfig(level=logging.INFO)
+app = FastAPI(title="Внуче API")
+
+MAX_AUDIO_BYTES = 2_000_000  # ~60 s of 16 kHz PCM16; the phone caps at 15 s
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.post("/voice")
+def voice(
+    device: dict = Depends(require_device),
+    context: str = Form("{}"),
+    text: str | None = Form(None),
+    audio: UploadFile | None = File(None),
+):
+    """One voice turn. Send `audio` (WAV/Opus/M4A) or, for testing, `text`.
+    `context` JSON: {"device_unlocked": bool}."""
+    try:
+        ctx = json.loads(context)
+    except json.JSONDecodeError:
+        raise HTTPException(400, "context must be JSON")
+    repo = get_repo()
+    senior_id = str(device["senior_id"])
+
+    if audio is not None:
+        data = audio.file.read(MAX_AUDIO_BYTES + 1)
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "audio too long")
+        from app import asr
+        hints = [c["nickname"] for c in repo.contacts(senior_id)] + [m["name"] for m in repo.medications(senior_id)]
+        transcript = asr.transcribe(data, hints)
+        del data  # audio is never stored
+    elif text:
+        transcript = text
+    else:
+        raise HTTPException(400, "send audio or text")
+
+    if not transcript.strip():
+        return {"transcript": "", "say": pipeline.SAY_NOT_UNDERSTOOD, "action": None, "expects_reply": True}
+
+    result = pipeline.handle_turn(repo, senior_id, device.get("device_id"), transcript,
+                                  device_unlocked=bool(ctx.get("device_unlocked", False)))
+    result.pop("trace", None)  # the trace goes to the encrypted audit log, not to the phone
+    return result
+
+
+@app.get("/device/config")
+def device_config(device: dict = Depends(require_device)):
+    repo = get_repo()
+    sid = str(device["senior_id"])
+    senior = repo.senior(sid)
+    return {
+        "senior": {"display_name": senior["display_name"], "address_as": senior["address_as"],
+                   "settings": senior["settings"]},
+        "contacts": repo.contacts(sid),
+        "medications": repo.medications(sid),
+    }
+
+
+class PairCodeIn(BaseModel):
+    senior_id: str
+
+
+@app.post("/pair/code")
+def pair_code(body: PairCodeIn, user: dict = Depends(require_user)):
+    repo = get_repo()
+    if not repo.caregiver_can_manage(user["user_id"], body.senior_id):
+        raise HTTPException(403, "not a caregiver of this senior")
+    return repo.create_pairing_code(body.senior_id, user["user_id"])
+
+
+class PairIn(BaseModel):
+    code: str
+    fcm_token: str | None = None
+
+
+@app.post("/pair")
+def pair(body: PairIn):
+    if not (body.code.isdigit() and len(body.code) == 6):
+        raise HTTPException(400, "code must be 6 digits")
+    res = get_repo().redeem_pairing_code(body.code, body.fcm_token)
+    if not res:
+        raise HTTPException(404, "invalid or expired code")
+    return res

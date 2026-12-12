@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="mk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Внуче: снимање глас</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="prompts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="demo-banner" class="banner" hidden>Демо режим: Supabase не е поставен во config.js, па снимките не се зачувуваат.</div>
+  <main>
+
+    <section data-screen="consent">
+      <h1>Внуче: снимање глас</h1>
+      <p class="lead">Помошник: прочитајте го ова гласно на учесникот.</p>
+      <div class="consent-text">
+        <p>Собираме снимки од гласот на постари лица за компјутерот подобро да го разбира македонскиот говор. Снимките ќе се користат за апликацијата „Внуче“ на хакатонот Vezilka.</p>
+        <ul>
+          <li>Ќе кажете кратки реченици и ќе одговорите на неколку прашања. Трае околу 10 минути и можете да прекинете кога сакате.</li>
+          <li>Го снимаме само гласот, возрасната група и полот. Името не го снимаме.</li>
+          <li>Снимките се чуваат на сервер во Европската Унија. Пристап има само нашиот тим.</li>
+          <li>Снимките нема да се објават јавно.</li>
+          <li>На крајот добивате код. Со него можете во секое време да побарате бришење на снимките.</li>
+        </ul>
+      </div>
+      <label class="check"><input type="checkbox" id="consent-check"> Учесникот го слушна ова и се согласува.</label>
+      <button id="consent-next" class="primary" disabled>Понатаму</button>
+      <div id="resume-box" hidden>
+        <button id="resume-btn" class="secondary">Продолжи со претходниот учесник (<span id="resume-info"></span>)</button>
+      </div>
+    </section>
+
+    <section data-screen="speaker" hidden>
+      <h2>Возраст</h2>
+      <div class="choices" data-field="ageBracket">
+        <button type="button" data-value="under-60">под 60</button>
+        <button type="button" data-value="60-69">60–69</button>
+        <button type="button" data-value="70-79">70–79</button>
+        <button type="button" data-value="80+">80+</button>
+      </div>
+      <h2>Пол</h2>
+      <div class="choices" data-field="gender">
+        <button type="button" data-value="female">Жена</button>
+        <button type="button" data-value="male">Маж</button>
+      </div>
+      <button id="speaker-start" class="primary" disabled>Почни со снимање</button>
+      <p id="speaker-status" class="status" role="status"></p>
+    </section>
+
+    <section data-screen="record" hidden>
+      <div class="progress"><div id="progress-bar"></div></div>
+      <p class="meta"><span id="progress-text"></span> · <span id="prompt-category"></span></p>
+      <p id="prompt-text" class="prompt"></p>
+      <p id="prompt-hint" class="hint"></p>
+      <button id="speak-btn" class="secondary" hidden>🔊 Слушни ја реченицата</button>
+      <button id="rec-btn" class="rec"><span id="rec-label">Снимај</span></button>
+      <p id="rec-timer" class="timer"></p>
+      <div id="review" hidden>
+        <audio id="playback" controls></audio>
+        <details id="transcript-box">
+          <summary id="transcript-summary"></summary>
+          <textarea id="transcript" rows="3" placeholder="Напишете точно што кажа учесникот"></textarea>
+        </details>
+        <div class="row">
+          <button id="redo-btn" class="secondary">Повтори</button>
+          <button id="save-btn" class="primary">Зачувај ✓</button>
+        </div>
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <div class="row small">
+        <button id="skip-btn" class="link">Прескокни</button>
+        <button id="end-btn" class="link">Заврши тука</button>
+      </div>
+    </section>
+
+    <section data-screen="done" hidden>
+      <h1>Ви благодариме!</h1>
+      <p>Зачувани снимки: <strong id="done-count"></strong></p>
+      <p>Код на учесникот (за бришење): <strong id="done-code" class="code"></strong></p>
+      <p class="hint">Помошник: запишете го кодот и дајте му го на учесникот.</p>
+      <button id="new-btn" class="primary">Нов учесник</button>
+    </section>
+
+  </main>
+</body>
+</html>

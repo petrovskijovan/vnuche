@@ -1,0 +1,72 @@
+Работиме на хакатон за Вештачка интелигенција. Предложи идеји користејќи ги следниве ресурси и информации.
+**11 теми / 11 topics**
+Темите се намерно широки, а може да предложите и своја идеја. / The topics are deliberately broad, and you can propose your own idea.
+
+1. Образование / Education
+2. Јазик и говор / Language and speech
+3. Документи и архиви / Documents and archives
+4. Јавна администрација / Public administration
+5. Право и законодавство / Law and legislation
+6. Здравство / Healthcare
+7. Енергетика и инфраструктура / Energy and infrastructure
+8. Земјоделство и животна средина / Agriculture and environment
+9. Бизнис и автоматизација / Business and automation
+10. Култура и медиуми / Culture and media
+11. Доверлива ВИ / Trustworthy AI
+**📢 Податоци за хакатонот (1/4)**
+
+За секоја од 11-те теми подготвивме листа на јавни податочни множества што секој може да ги преземе, како и податоци од организаторите. Некои множества служат за повеќе теми. **Не сте ограничени на нив**: можете да користите и други податоци, доколку лиценцата тоа го дозволува.
+🇲🇰 = податоците содржат македонски.
+
+**1. ВИ во образованието: алатки за наставници и студенти**
+[ASAP](<https://zenodo.org/record/7641695>), [MathDial](<https://github.com/eth-nlped/mathdial>), [MultiSim](<https://huggingface.co/datasets/MichaelR207/MultiSim>), 🇲🇰 [FINKI Exam Questions](<https://huggingface.co/datasets/vezilka-ai/finki-exam-questions>)
+
+**2. Македонски јазик и говор: ASR, TTS и јазични модели**
+🇲🇰 [Macedonian Corpus](<https://huggingface.co/datasets/LVSTCK/macedonian-corpus-cleaned-dedup>), 🇲🇰 [FLEURS](<https://huggingface.co/datasets/google/fleurs>), 🇲🇰 [MaCoCu-mk](<https://www.clarin.si/repository/xmlui/handle/11356/1801>), 🇲🇰 [MaCoCu-mk-en](<https://www.clarin.si/repository/xmlui/handle/11356/1817>), 🇲🇰 [CLASSLA-web](<https://www.clarin.si/repository/xmlui/handle/11356/2079>), 🇲🇰 [SETimes.MK](<https://www.clarin.si/repository/xmlui/handle/11356/1886>), [ParlaMint](<http://hdl.handle.net/11356/2004>)
+*Од организаторите:* Македонски ASR податоци, Снимки од седниците на Собранието, Дониран аудио и текст корпус
+
+**3. Дигитализација и разбирање на документи и архиви**
+[CORD](<https://github.com/clovaai/cord>), [DocLayNet](<https://github.com/DS4SD/DocLayNet>), 🇲🇰 [MaCoCu-Genre](<https://www.clarin.si/repository/xmlui/handle/11356/1969>), 🇲🇰 [Tax and Statistics Data](<https://huggingface.co/datasets/vezilka-ai/aj-hak-datasets-ujp-dzs>)
+*Од организаторите:* Скенирана архива на Собранието, Дониран корпус на ракопис
+**📢 Податоци за хакатонот (2/4)**
+
+**4. ВИ за јавна администрација и граѓански сервиси**
+🇲🇰 [data.gov.mk](<https://data.gov.mk/>), [Spider](<https://yale-lily.github.io/spider>), 🇲🇰 [Tax and Statistics Data](<https://huggingface.co/datasets/vezilka-ai/aj-hak-datasets-ujp-dzs>)
+*Од организаторите:* Правен корпус
+
+**5. Право и законодавство со ВИ**
+[ParlaMint](<http://hdl.handle.net/11356/2004>), 🇲🇰 [data.gov.mk](<https://data.gov.mk/>), [MultiEURLEX](<https://huggingface.co/datasets/coastalcph/multi_eurlex>), [EUR-Lex-Sum](<https://huggingface.co/datasets/dennlinger/eur-lex-sum>), 🇲🇰 [WikiANN](<https://huggingface.co/datasets/unimelb-nlp/wikiann>)
+*Од организаторите:* Македонски ASR податоци, Скенирана архива на Собранието, Правен корпус
+
+**6. ВИ во здравството**
+[FDG-PET-CT-Lesions](<https://www.cancerimagingarchive.net/collection/fdg-pet-ct-lesions/>), [MIMIC-IV Demo](<https://physionet.org/content/mimic-iv-demo/>)
+*Од организаторите:* Македонски ASR податоци
+
+**7. Ене
+**📢 Податоци за хакатонот (3/4)**
+
+**9. ВИ агенти и автоматизација за мали и средни бизниси**
+[CORD](<https://github.com/clovaai/cord>), 🇲🇰 [Tax and Statistics Data](<https://huggingface.co/datasets/vezilka-ai/aj-hak-datasets-ujp-dzs>), [TED](<https://data.europa.eu/data/datasets/ted-csv>), [Bitext](<https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset>), [BPI Challenge 2017](<https://data.4tu.nl/articles/BPI_Challenge_2017/12696884>), [Enron](<https://www.cs.cmu.edu/~enron/>)
+
+**10. Култура, медиуми и културно наследство**
+🇲🇰 [Macedonian Corpus](<https://huggingface.co/datasets/LVSTCK/macedonian-corpus-cleaned-dedup>), 🇲🇰 [MaCoCu-mk](<https://www.clarin.si/repository/xmlui/handle/11356/1801>), 🇲🇰 [MaCoCu-mk-en](<https://www.clarin.si/repository/xmlui/handle/11356/1817>), 🇲🇰 [CLASSLA-web](<https://www.clarin.si/repository/xmlui/handle/11356/2079>), 🇲🇰 [SADEmma](<https://www.clarin.si/repository/xmlui/handle/11356/1987>), 🇲🇰 [MetaLangNEWS-Mk](<https://www.clarin.si/repository/xmlui/handle/11356/1652>)
+*Од организаторите:* Македонски ASR податоци, Дониран аудио и текст корпус
+
+**11. Доверлива и одговорна ВИ**
+🇲🇰 [FINKI Exam Questions](<https://huggingface.co/datasets/vezilka-ai/finki-exam-questions>), 🇲🇰 [Macedonian LLM Eval](<https://huggingface.co/datasets/LVSTCK/macedonian-llm-eval>), 🇲🇰 [COPA-MK](<https://www.clarin.si/repository/xmlui/handle/11356/1687>), [RAGTruth](<https://github.com/ParticleMedia/RAGTruth>), 🇲🇰 [WikiANN](<https://huggingface.co/datasets/unimelb-nlp/wikiann>)
+
+⚠️ **Лиценци:** лиценцата на секое јавно множество е наведена на неговата страница. Проверете ја повторно пред да ги објавите податоците или модел трениран на нив, бидејќи лиценците се менуваат. Некои множества не дозволуваат комерцијална употреба.ргетика, вода и инфраструктура**
+[Low Carbon London](<https://doi.org/10.4121/FBBE775B-48D8-469F-A39B-B64488BFD6FD>), Метеоролошки податоци (Open-Meteo, Copernicus), Јавни пазарни податоци (HUPX, ENTSO-E)
+
+**8. Земјоделство и животна средина**
+[PlantDoc](<https://github.com/pratikkayal/PlantDoc-Dataset>), [PlantVillage](<https://data.mendeley.com/datasets/tywbtsjrjv/1>), [EFFIS](<https://forest-fire.emergency.copernicus.eu/applications/data-and-services>), [ESA WorldCover](<https://esa-worldcover.org/en/data-access>), [EuroSAT](<https://github.com/phelber/EuroSAT>), [BigEarthNet](<https://bigearth.net/>), Метеоролошки податоци (Open-Meteo, Copernicus)
+*Од организаторите:* Македонски ASR податоци**📢 Податоци за хакатонот (4/4)**
+
+**🗂️ Податоци од организаторите**
+Пристапот до овие податоци ќе го објавиме дополнително.
+• **Македонски ASR податоци**: Податочно множество за препознавање македонски говор.
+• **Снимки од седниците на Собранието**
+• **Дониран аудио и текст корпус**: Аудио и текст корпус дониран преку [doniraj.vezilka.ai](<https://doniraj.vezilka.ai>).
+• **Скенирана архива на Собранието**: Околу 140.000 PDF-датотеки од 1986 до 2017.
+• **Дониран корпус на ракопис**
+• **Правен корпус**: Закони и прописи на Северна Македонија, како и ЕУ ex-ante и ex-post прописи собрани во парламентарен пилот.
