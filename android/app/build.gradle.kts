@@ -8,6 +8,10 @@ plugins {
 // Physical phone on the same Wi-Fi: ./gradlew installDebug -PvnucheApiUrl=http://192.168.1.20:8000
 val debugApiUrl = (project.findProperty("vnucheApiUrl") as String?) ?: "http://10.0.2.2:8000"
 
+// Demo APK for judges: ./gradlew assembleDemo -PvnucheDemoApiUrl=https://<public backend>
+// It uses the demo patient's token, skips pairing and never dials 194.
+val demoApiUrl = (project.findProperty("vnucheDemoApiUrl") as String?) ?: ""
+
 android {
     namespace = "mk.vnuche"
     compileSdk {
@@ -37,6 +41,16 @@ android {
         release {
             isMinifyEnabled = false
         }
+        create("demo") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".demo" // installs next to a debug build
+            versionNameSuffix = "-demo"
+            signingConfig = signingConfigs.getByName("debug") // sideloadable, not for a store
+            buildConfigField("String", "API_BASE_URL", "\"$demoApiUrl\"")
+            buildConfigField("String", "DEV_DEVICE_TOKEN", "\"dev-token-baba-vera\"")
+            // The demo build NEVER dials the real emergency number.
+            buildConfigField("String", "EMERGENCY_NUMBER", "\"\"")
+        }
     }
 
     compileOptions {
@@ -46,6 +60,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+// Fail early instead of shipping a demo APK that points nowhere.
+tasks.matching { it.name == "preDemoBuild" }.configureEach {
+    doFirst {
+        require(demoApiUrl.isNotBlank()) { "Set -PvnucheDemoApiUrl=https://... for the demo build" }
     }
 }
 

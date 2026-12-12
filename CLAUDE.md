@@ -11,18 +11,18 @@ Read these before larger work:
   with a 3-day schedule and roles.
 - `propsals/vnuche-zdravje-proposal.md`: the pitch (the folder name is misspelled on disk; keep it).
 - `hackathon-deployment-plan.pdf`: how judges will see it (live phone, video, emulator link, APK).
-- `sensors-plan.md`: vital-sign sensors (fake Health Connect feed, non-LLM time-series model,
-  caregiver alerts). Plan only; its section 9 lists open questions for the user.
+- `sensor-plan.md`: vital-sign sensors (synthetic watch + BP cuff data, rules + HGB model,
+  caregiver alerts with values at `/caregiver`). Built; decisions and model comparison inside.
 
 ## Layout
 
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/pair/code`, `/pair`, `/health`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 16 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 27 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
-| `web/` | Caregiver portal + doctor panel. | Not started |
-| `ml/` | ASR fine-tuning and evaluation. | Not started |
+| `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
+| `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
 
 ## Backend
 
@@ -50,8 +50,27 @@ Read these before larger work:
   `lab_values.flag` is a generated column) is applied. `DATABASE_URL` in `backend/.env` must be the
   Session pooler URI (the direct `db.<ref>.supabase.co` host is IPv6-only and fails here).
   With it set the backend uses `PgRepo`; tests always use `FixtureRepo`.
+- Doctor panel: `app/doctor.py` + `app/static/doctor.html`, served at `/doctor` (plain HTML/JS, no
+  build). Demo login: `DOCTOR_PASSWORD` in `.env`, signed HttpOnly cookie, demo doctor `DOCTOR_ID`.
+  Medicines write `medications` (phone reminders) + `therapy` (read aloud), removal stops both from
+  today. Labs/findings/notes are drafts until "Објави"; PDFs (max 10 MB) live in `documents.content`
+  (bytea, not Storage). Migration `003_doctor_panel.sql` (002 is vitals); apply with
+  `.venv/Scripts/python -m scripts.migrate <file>`. Needs `DATABASE_URL` (503 on fixtures).
+- OCR (`app/ocr.py`, `POST /doctor/api/patients/{id}/ocr`, plan in `ocr-plan.md`): PDF text layer,
+  else `dots.mocr` with `paddleocr-v8` as fallback, then Qwen fills the lab/finding form; stores
+  nothing. Eval: `.venv/Scripts/python -m scripts.ocr_check` on `samples/ocr/` (text PDF and scan
+  100%, phone photo 0%: dots shifts table rows, so OCR results always warn to compare each row).
 - Seed demo data: `.venv/Scripts/python -m scripts.seed_demo` (idempotent; баба Вера, a demo doctor
   auth user without a password, and a device row for `dev-token-baba-vera`; revoke it before real data).
+- Vitals (`app/vitals/`, `app/caregiver.py`, migration `002_vitals.sql`): `POST /device/vitals`
+  ingests readings and runs rules (`rules.py`, published thresholds) + the HGB model
+  (`app/vitals/model.joblib`, from `ml/sensors/train.py`; scikit-learn is pinned because the model is a
+  pickle). Alerts land in `vitals_alerts` and as `events` kind `vitals_alert`. Caregiver page `/caregiver`
+  opens WITHOUT login as the demo caregiver `CAREGIVER_ID` (team decision; anyone with the URL sees
+  her vitals), works on fixtures too.
+  Demo: `backend/.venv/Scripts/python ml/sensors/replay.py --scenario hypertension` (also hypotension,
+  tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
+  her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.
 - `/pair` is rate limited in memory (5/min per client, 30/min total); fine for one instance only.
 - Deploy: Render Blueprint `render.yaml` (repo root) builds `backend/Dockerfile` in Frankfurt on the
   free plan; auto-deploys on push to `main`. Secrets (`VEZILKA_API_KEY`, `DATABASE_URL`,
@@ -72,6 +91,13 @@ Read these before larger work:
 - UI: `home/HomeScreen.kt` (hero clock card, reminder, contact tiles, animated mic, SOS bar,
   countdown overlay), colours in `ui/Theme.kt`, hand-drawn icons in `ui/Glyphs.kt` (no icon library).
   Red is reserved for SOS. Large text, high contrast: users are elderly.
+- Voice: OmniVoice only (`voice/Speaker.kt`), no on-device TextToSpeech. Phrases are cached on disk
+  by text; countdown/offline lines are prefetched after config load. The gateway accepts only
+  `voice: ""` (every named voice returns 500).
+- Phone contacts (`data/PhoneContacts.kt`, READ_CONTACTS + READ_CALL_LOG): address book ranked by
+  call log (90 days, 14-day half-life). Shown as "Често" tiles and used when a spoken name matches no
+  family contact. Never leaves the phone.
+- Demo APK: `./gradlew assembleDemo -PvnucheDemoApiUrl=https://...` (demo token, never dials 194).
 
 ## Rules
 

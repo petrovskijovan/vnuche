@@ -22,6 +22,8 @@ def _strip_in_person(item: dict, keep: tuple[str, ...]) -> dict:
 
 DEMO_SENIOR_ID = "00000000-0000-0000-0000-000000000001"
 DEMO_DEVICE_TOKEN = "dev-token-baba-vera"  # only accepted by FixtureRepo
+DEMO_CAREGIVER_ID = "00000000-0000-0000-0000-0000000000c1"
+DEMO_CAREGIVER_NAME = "Марија Стојановска"
 
 _FIX = {
     "senior": {"id": DEMO_SENIOR_ID, "display_name": "Вера Стојановска", "address_as": "баба Веро",
@@ -73,6 +75,8 @@ class FixtureRepo:
         self.callbacks: list[dict] = []
         self.events: list[dict] = []
         self.audit: list[str] = []
+        self.vitals_store: dict[str, dict[str, dict[float, float]]] = {}
+        self.vitals_alerts_store: list[dict] = []
 
     def device_by_token(self, token: str):
         return {"device_id": None, "senior_id": DEMO_SENIOR_ID} if token == DEMO_DEVICE_TOKEN else None
@@ -129,6 +133,65 @@ class FixtureRepo:
 
     def redeem_pairing_code(self, code, fcm_token):
         return None
+
+    # vitals (sensor-plan.md): in memory, lost on restart
+    def add_vitals(self, senior_id, rows, source):
+        store = self.vitals_store.setdefault(senior_id, {})
+        n = 0
+        for ts, kind, value in rows:
+            d = store.setdefault(kind, {})
+            if ts not in d:
+                d[ts] = value
+                n += 1
+        return n
+
+    def vitals(self, senior_id, since, until, kinds=None):
+        import numpy as np
+        out = {}
+        for kind, d in self.vitals_store.get(senior_id, {}).items():
+            if kinds and kind not in kinds:
+                continue
+            a = np.array(sorted(d.items()), dtype=float).reshape(-1, 2)
+            a = a[(a[:, 0] > since) & (a[:, 0] <= until)]
+            if a.size:
+                out[kind] = (a[:, 0].copy(), a[:, 1].copy())
+        return out
+
+    def delete_vitals(self, senior_id):
+        self.vitals_store.pop(senior_id, None)
+        self.vitals_alerts_store = [a for a in self.vitals_alerts_store if a["senior_id"] != senior_id]
+
+    def add_vitals_alert(self, senior_id, ts, cls, score, source, values):
+        a = {"id": len(self.vitals_alerts_store) + 1, "senior_id": senior_id, "ts": ts, "class": cls,
+             "score": score, "source": source, "values": values, "status": "new"}
+        self.vitals_alerts_store.append(a)
+        return a
+
+    def last_vitals_alert_ts(self, senior_id, cls):
+        ts = [a["ts"] for a in self.vitals_alerts_store if a["senior_id"] == senior_id and a["class"] == cls]
+        return max(ts) if ts else None
+
+    def vitals_alerts(self, senior_id, after_id=0, limit=50):
+        rows = [a for a in self.vitals_alerts_store if a["senior_id"] == senior_id and a["id"] > after_id]
+        return sorted(rows, key=lambda a: a["id"], reverse=True)[:limit]
+
+    def set_vitals_alert_status(self, senior_id, alert_id, status):
+        for a in self.vitals_alerts_store:
+            if a["senior_id"] == senior_id and a["id"] == alert_id:
+                a["status"] = status
+                return True
+        return False
+
+    def caregiver(self, caregiver_id):
+        return {"id": DEMO_CAREGIVER_ID, "display_name": DEMO_CAREGIVER_NAME} \
+            if caregiver_id == DEMO_CAREGIVER_ID else None
+
+    def caregiver_seniors(self, caregiver_id):
+        return [{"id": DEMO_SENIOR_ID, "display_name": _FIX["senior"]["display_name"]}] \
+            if caregiver_id == DEMO_CAREGIVER_ID else []
+
+    def log_caregiver_view(self, caregiver_id, senior_id, resource):
+        pass
 
 
 # ---------------------------------------------------------------- postgres
@@ -266,6 +329,72 @@ class PgRepo:
                 "insert into devices (senior_id, token_hash, fcm_token) values (%s, %s, %s) returning id",
                 (row["senior_id"], hashlib.sha256(token.encode()).hexdigest(), fcm_token)).fetchone()
         return {"device_token": token, "device_id": str(dev["id"]), "senior_id": str(row["senior_id"])}
+
+    # vitals (sensor-plan.md, migration 002_vitals.sql). Timestamps are epoch seconds in Python.
+    def add_vitals(self, senior_id, rows, source):
+        """Returns how many readings were sent; duplicates (same kind and time) are skipped."""
+        with self.pool.connection() as c, c.cursor() as cur:
+            cur.executemany(
+                "insert into vitals_readings (senior_id, ts, kind, value, source) "
+                "values (%s, to_timestamp(%s), %s, %s, %s) on conflict do nothing",
+                [(senior_id, ts, kind, value, source) for ts, kind, value in rows])
+        return len(rows)
+
+    def vitals(self, senior_id, since, until, kinds=None):
+        import numpy as np
+        rows = self._all(
+            "select kind, extract(epoch from ts)::float8 as t, value from vitals_readings "
+            "where senior_id = %s and ts > to_timestamp(%s) and ts <= to_timestamp(%s) "
+            "and (%s::text[] is null or kind = any(%s::text[])) order by kind, ts",
+            senior_id, since, until, list(kinds) if kinds else None, list(kinds) if kinds else None)
+        out, by = {}, {}
+        for r in rows:
+            by.setdefault(r["kind"], []).append((r["t"], r["value"]))
+        for kind, v in by.items():
+            a = np.array(v, dtype=float)
+            out[kind] = (a[:, 0].copy(), a[:, 1].copy())
+        return out
+
+    def delete_vitals(self, senior_id):
+        with self.pool.connection() as c, c.transaction():
+            c.execute("delete from vitals_readings where senior_id = %s", (senior_id,))
+            c.execute("delete from vitals_alerts where senior_id = %s", (senior_id,))
+
+    def add_vitals_alert(self, senior_id, ts, cls, score, source, values):
+        from psycopg.types.json import Jsonb
+        row = self._one(
+            "insert into vitals_alerts (senior_id, ts, class, score, rule_or_model, detail) "
+            "values (%s, to_timestamp(%s), %s, %s, %s, %s) returning id",
+            senior_id, ts, cls, score, source, Jsonb(values))
+        return {"id": row["id"], "ts": ts, "class": cls, "score": score, "source": source,
+                "values": values, "status": "new"}
+
+    def last_vitals_alert_ts(self, senior_id, cls):
+        row = self._one("select extract(epoch from max(ts))::float8 as t from vitals_alerts "
+                        "where senior_id = %s and class = %s", senior_id, cls)
+        return row["t"] if row else None
+
+    def vitals_alerts(self, senior_id, after_id=0, limit=50):
+        return self._all(
+            "select id, extract(epoch from ts)::float8 as ts, class, score, rule_or_model as source, "
+            "detail as \"values\", status from vitals_alerts where senior_id = %s and id > %s "
+            "order by id desc limit %s", senior_id, after_id, limit)
+
+    def set_vitals_alert_status(self, senior_id, alert_id, status):
+        return self._one("update vitals_alerts set status = %s where senior_id = %s and id = %s returning id",
+                         status, senior_id, alert_id) is not None
+
+    def caregiver(self, caregiver_id):
+        return self._one("select id, display_name from caregivers where id = %s", caregiver_id)
+
+    def caregiver_seniors(self, caregiver_id):
+        return self._all(
+            "select s.id, s.display_name from seniors s join senior_caregivers sc on sc.senior_id = s.id "
+            "where sc.caregiver_id = %s and sc.health_access order by s.display_name", caregiver_id)
+
+    def log_caregiver_view(self, caregiver_id, senior_id, resource):
+        self._exec("insert into caregiver_views (caregiver_id, senior_id, resource) values (%s, %s, %s)",
+                   caregiver_id, senior_id, resource)
 
 
 _repo = None

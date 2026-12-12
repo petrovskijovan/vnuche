@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="mk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Внуче · Панел за лекар</title>
+<style>
+  :root {
+    --bg: #FBF8F3; --bg-low: #F2ECE2; --ink: #17201C; --muted: #5B6560; --card: #fff;
+    --green: #13734F; --green-deep: #0B4A35; --green-light: #2FA374; --green-tint: #E3F2EA;
+    --amber: #F2A93B; --amber-tint: #FFF3DF; --red: #C62828; --red-tint: #FDECEA; --line: #E6DFD3;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 28px;
+           background: linear-gradient(120deg, var(--green-deep), var(--green) 60%, var(--green-light)); color: #fff; }
+  header .logo { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.18);
+                 display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .spacer { flex: 1; }
+  header .who { opacity: .92; }
+  .btn { border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer; font-weight: 600;
+         background: var(--green); color: #fff; transition: filter .15s, transform .05s; }
+  .btn:hover { filter: brightness(1.08); } .btn:active { transform: translateY(1px); }
+  .btn.ghost { background: transparent; color: var(--green); border: 1.5px solid var(--green); }
+  .btn.light { background: rgba(255,255,255,.16); color: #fff; }
+  .btn.danger { background: transparent; color: var(--red); border: 1.5px solid #E7B7B3; }
+  .btn.small { padding: 6px 12px; font-size: 14px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  main { display: grid; grid-template-columns: 260px 1fr; gap: 24px; padding: 24px 28px; max-width: 1400px; margin: 0 auto; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: 0 2px 14px rgba(11,74,53,.07); padding: 20px; }
+  .side h2, .card h2 { margin: 0 0 14px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .patient { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; cursor: pointer; }
+  .patient:hover { background: var(--bg-low); }
+  .patient.active { background: var(--green-tint); font-weight: 650; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700;
+            background: linear-gradient(135deg, var(--green), var(--green-light)); flex: none; }
+  .content { display: grid; gap: 22px; min-width: 0; }
+  .ptitle { display: flex; align-items: center; gap: 16px; }
+  .ptitle .avatar { width: 56px; height: 56px; font-size: 22px; }
+  .ptitle h2 { margin: 0; font-size: 24px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .ptitle p { margin: 2px 0 0; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } main { grid-template-columns: 1fr; } }
+  .med { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .med:last-of-type { border-bottom: 0; }
+  .pill { width: 40px; height: 40px; border-radius: 12px; background: var(--amber-tint); display: grid; place-items: center; flex: none; }
+  .pill i { width: 22px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--amber) 50%, #FAD9A6 50%); display: block; }
+  .med .info { flex: 1; min-width: 0; }
+  .med b { font-size: 17px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .chip { display: inline-block; padding: 2px 9px; border-radius: 99px; background: var(--bg-low); font-size: 13px; margin: 2px 4px 0 0; }
+  form.stack { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+  .row { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  input, select, textarea { border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 11px; background: #fff; width: 100%; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--green-light); box-shadow: 0 0 0 3px var(--green-tint); }
+  textarea { min-height: 70px; resize: vertical; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; font-size: 15px; }
+  .check input { width: auto; }
+  .tabs { display: flex; gap: 6px; background: var(--bg-low); padding: 5px; border-radius: 12px; margin-bottom: 4px; }
+  .tab { flex: 1; text-align: center; padding: 8px; border-radius: 9px; cursor: pointer; font-weight: 600; color: var(--muted); border: 0; background: none; }
+  .tab.active { background: #fff; color: var(--green-deep); box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+  table.vals { width: 100%; border-collapse: collapse; }
+  table.vals { table-layout: fixed; }
+  table.vals td { padding: 3px 3px; }
+  table.vals th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 4px; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  table.vals th:nth-child(1) { width: 29%; } table.vals th:nth-child(2) { width: 17%; } table.vals th:nth-child(3) { width: 18%; }
+  table.vals th:nth-child(4), table.vals th:nth-child(5) { width: 14%; } table.vals th:nth-child(6) { width: 8%; }
+  .file { display: flex; align-items: center; gap: 10px; }
+  .file input { display: none; }
+  .file span { color: var(--muted); font-weight: 500; font-size: 14px; }
+  table.vals input { padding: 7px 8px; }
+  .status { display: flex; gap: 8px; }
+  .status label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px;
+                  border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; color: var(--ink); font-size: 14px; }
+  .status input { display: none; }
+  .status input:checked + span { font-weight: 700; }
+  .status label:has(input:checked) { border-color: var(--green); background: var(--green-tint); }
+  .result { border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .result.draft { border-style: dashed; background: #FFFDF8; }
+  .result .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .result .top b { font-size: 17px; flex: 1; }
+  .badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; }
+  .badge.pub { background: var(--green-tint); color: var(--green-deep); }
+  .badge.draft { background: var(--amber-tint); color: #8A5A00; }
+  .badge.ok { background: var(--green-tint); color: var(--green-deep); }
+  .badge.control { background: var(--amber-tint); color: #8A5A00; }
+  .badge.call { background: var(--red-tint); color: var(--red); }
+  .vals-view { margin: 8px 0; font-size: 14px; width: 100%; border-collapse: collapse; }
+  .vals-view td { padding: 4px 6px; border-bottom: 1px solid var(--bg-low); }
+  .vals-view .high, .vals-view .low { color: var(--red); font-weight: 700; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .drop { border: 2px dashed #CFC6B6; border-radius: 14px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; transition: .15s; }
+  .drop.over { border-color: var(--green-light); background: var(--green-tint); color: var(--green-deep); }
+  .doc { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--bg-low); font-size: 15px; }
+  .doc .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc a { color: var(--green); font-weight: 600; }
+  .pdfico { width: 30px; height: 36px; border-radius: 5px; background: var(--red-tint); color: var(--red); font-size: 10px; font-weight: 800; display: grid; place-items: center; flex: none; }
+  .empty { color: var(--muted); font-style: italic; padding: 6px 0; }
+  #login { min-height: 100vh; display: grid; place-items: center;
+           background: radial-gradient(circle at 20% 10%, var(--green-tint), var(--bg) 55%); }
+  #login .card { width: 360px; text-align: center; padding: 34px; }
+  #login .logo { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center;
+                 background: linear-gradient(135deg, var(--green-deep), var(--green-light)); color: #fff; font-size: 30px; font-weight: 700; }
+  #login h1 { margin: 0 0 4px; font-size: 22px; }
+  #login form { display: grid; gap: 12px; margin-top: 20px; }
+  .err { color: var(--red); font-size: 14px; min-height: 18px; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(120px); background: var(--ink); color: #fff;
+           padding: 12px 22px; border-radius: 12px; transition: transform .25s; z-index: 9; }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  .hidden { display: none !important; }
+  .note-text { white-space: pre-wrap; margin: 6px 0 0; }
+  .ocr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ocr-fill { background: var(--amber-tint); border-color: var(--amber); }
+  .ocr-out { background: var(--amber-tint); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+  .ocr-out ul { margin: 6px 0 0; padding-left: 20px; }
+  .ocr-out details { margin-top: 6px; }
+  .ocr-out summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+  .ocr-out pre { white-space: pre-wrap; max-height: 260px; overflow: auto; background: #fff; padding: 8px 10px; border-radius: 8px; font-size: 13px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <div class="card">
+    <div class="logo">В</div>
+    <h1>Панел за лекар</h1>
+    <div class="muted">Внуче + Здравје на глас</div>
+    <form id="loginForm">
+      <input id="password" type="password" placeholder="Лозинка" autocomplete="current-password" required>
+      <button class="btn" type="submit">Најави се</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </div>
+</section>
+
+<section id="app" class="hidden">
+  <header>
+    <div class="logo">В</div>
+    <h1>Внуче · Панел за лекар</h1>
+    <div class="spacer"></div>
+    <span class="who" id="doctorName"></span>
+    <button class="btn light small" id="logout">Одјави се</button>
+  </header>
+  <main>
+    <aside class="card side">
+      <h2>Пациенти</h2>
+      <div id="patients"></div>
+    </aside>
+    <div class="content" id="content">
+      <div class="card empty">Изберете пациент.</div>
+    </div>
+  </main>
+</section>
+
+<div id="toast"></div>
+
+<template id="patientTpl">
+  <div class="card ptitle">
+    <div class="avatar" data-f="initial"></div>
+    <div><h2 data-f="name"></h2><p data-f="sub"></p></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Терапија и потсетници</h2>
+      <div data-f="meds"></div>
+      <form class="stack" data-f="medForm">
+        <div class="row">
+          <label>Лек<input name="name" required placeholder="Аторвастатин"></label>
+          <label>Доза<input name="dose" required placeholder="20 mg, една таблета"></label>
+        </div>
+        <div class="row">
+          <label>За што (се кажува на глас)<input name="purpose" placeholder="за холестерол"></label>
+          <label>Часови (одвоени со запирка)<input name="times" required placeholder="08:00, 20:00" pattern="\s*\d{1,2}:\d{2}(\s*,\s*\d{1,2}:\d{2})*\s*"></label>
+        </div>
+        <label>Упатство<input name="schedule_text" placeholder="навечер по вечера"></label>
+        <label>Белешка<input name="note" placeholder="Нов лек"></label>
+        <div><button class="btn" type="submit">+ Додади лек</button></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Нов резултат</h2>
+      <div class="tabs">
+        <button class="tab active" data-tab="lab" type="button">Лабораторија</button>
+        <button class="tab" data-tab="finding" type="button">Наод</button>
+        <button class="tab" data-tab="note" type="button">Белешка</button>
+      </div>
+
+      <form class="stack" data-form="lab">
+        <div class="ocr"><button class="btn ghost small" type="button" data-ocr="lab">📷 Прочитај од документ</button><input type="file" accept="application/pdf,image/png,image/jpeg" class="hidden"><span class="muted">PDF или фотографија · до 10 MB</span></div>
+        <div class="ocr-out hidden"></div>
+        <div class="row">
+          <label>Наслов<input name="title" required value="Крвна слика и биохемија"></label>
+          <label>Датум на земање<input name="sampled_at" type="date" required></label>
+        </div>
+        <table class="vals"><thead><tr><th>Тест</th><th>Вредност</th><th>Единица</th><th>Реф. мин</th><th>Реф. макс</th><th></th></tr></thead><tbody data-f="valRows"></tbody></table>
+        <div><button class="btn ghost small" type="button" data-f="addRow">+ Ред</button></div>
+        <div class="status" data-f="statusLab"></div>
+        <label>Белешка за пациентот (едноставен јазик)<textarea name="note" required placeholder="Шеќерот е малку покачен..."></textarea></label>
+        <label class="check"><input type="checkbox" name="in_person_only"> Само лично (пациентот не ги слуша вредностите)</label>
+        <label class="file"><span class="btn ghost small">📄 Прикачи PDF (по избор)</span><input type="file" name="pdf" accept="application/pdf"><span>нема избрано</span></label>
+        <div><button class="btn" type="submit">Зачувај нацрт</button></div>
+      </form>
+
+      <form class="stack hidden" data-form="finding">
+        <div class="ocr"><button class="btn ghost small" type="button" data-ocr="finding">📷 Прочитај од документ</button><input type="file" accept="application/pdf,image/png,image/jpeg" class="hidden"><span class="muted">PDF или фотографија · до 10 MB</span></div>
+        <div class="ocr-out hidden"></div>
+        <div class="row">
+          <label>Вид<input name="kind" required placeholder="Ехо на срце"></label>
+          <label>Датум<input name="performed_at" type="date" required></label>
+        </div>
+        <label>Наод<textarea name="summary" required></textarea></label>
+        <div class="status" data-f="statusFinding"></div>
+        <label>Белешка за пациентот<textarea name="note" required></textarea></label>
+        <label class="check"><input type="checkbox" name="in_person_only"> Само лично</label>
+        <label class="file"><span class="btn ghost small">📄 Прикачи PDF (по избор)</span><input type="file" name="pdf" accept="application/pdf"><span>нема избрано</span></label>
+        <div><button class="btn" type="submit">Зачувај нацрт</button></div>
+      </form>
+
+      <form class="stack hidden" data-form="note">
+        <label>Белешка<textarea name="text" required placeholder="Контролата е на ..."></textarea></label>
+        <div><button class="btn" type="submit">Зачувај нацрт</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Резултати и белешки</h2>
+      <div data-f="results"></div>
+    </div>
+    <div class="card">
+      <h2>Документи (PDF)</h2>
+      <div class="drop" data-f="drop">Довлечете PDF овде или <b>кликнете за прикачување</b><br><span class="muted">до 10 MB · видливо само за лекарот додека не се објави</span></div>
+      <input type="file" accept="application/pdf" class="hidden" data-f="dropInput">
+      <div data-f="docs" style="margin-top:12px"></div>
+    </div>
+  </div>
+</template>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const STATUS = { ok: "✅ Уредно", control: "⚠️ Потребна контрола", call: "📞 Јавете се" };
+const FLAG = { high: "↑ високо", low: "↓ ниско", normal: "" };
+let current = null;  // selected patient id
+
+function esc(s) { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+const MONTHS = ["јануари","февруари","март","април","мај","јуни","јули","август","септември","октомври","ноември","декември"];
+function fmtDate(s) { if (!s) return ""; const d = new Date(s); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; }
+function refRange(lo, hi) { const n = v => esc(Number(v)); return lo != null && hi != null ? `${n(lo)}–${n(hi)}` : hi != null ? `< ${n(hi)}` : lo != null ? `> ${n(lo)}` : ""; }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+function today() { return new Date().toISOString().slice(0, 10); }
+
+async function api(path, opts = {}) {
+  const r = await fetch("/doctor/api" + path, { credentials: "same-origin", ...opts,
+    headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {} });
+  if (r.status === 401 && path !== "/login") { showLogin(); throw new Error("Најавете се повторно."); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Грешка (" + r.status + ")");
+  return data;
+}
+
+function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#password").focus(); }
+
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("#loginErr").textContent = "";
+  try {
+    await api("/login", { method: "POST", body: JSON.stringify({ password: $("#password").value }) });
+    $("#password").value = ""; start();
+  } catch (err) { $("#loginErr").textContent = err.message === "wrong password" ? "Погрешна лозинка." : err.message; }
+});
+$("#logout").addEventListener("click", async () => { await api("/logout", { method: "POST" }).catch(() => {}); showLogin(); });
+
+async function start() {
+  try {
+    const me = await api("/me");
+    $("#doctorName").textContent = me.display_name;
+    $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+    const list = await api("/patients");
+    $("#patients").innerHTML = list.map(p =>
+      `<div class="patient" data-id="${esc(p.id)}"><div class="avatar">${esc(p.display_name[0])}</div><div>${esc(p.display_name)}</div></div>`).join("")
+      || '<div class="empty">Немате пациенти.</div>';
+    document.querySelectorAll(".patient").forEach(el => el.addEventListener("click", () => openPatient(el.dataset.id)));
+    if (list.length) openPatient(current && list.some(p => p.id === current) ? current : list[0].id);
+  } catch (err) { if (err.message !== "Најавете се повторно.") toast(err.message); }
+}
+
+function statusPicker(el, name) {
+  el.innerHTML = Object.entries(STATUS).map(([v, t], i) =>
+    `<label><input type="radio" name="${name}" value="${v}" ${i === 0 ? "checked" : ""}><span>${t}</span></label>`).join("");
+}
+
+function addValRow(tbody, v = {}) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input placeholder="Глукоза" data-k="test_name" required value="${esc(v.test_name || "")}"></td>
+    <td><input placeholder="7.2" data-k="value" type="number" step="any" required value="${esc(v.value ?? "")}"></td>
+    <td><input placeholder="mmol/L" data-k="unit" required value="${esc(v.unit || "")}"></td>
+    <td><input placeholder="3.9" data-k="ref_low" type="number" step="any" value="${esc(v.ref_low ?? "")}"></td>
+    <td><input placeholder="6.1" data-k="ref_high" type="number" step="any" value="${esc(v.ref_high ?? "")}"></td>
+    <td><button class="btn danger small" type="button" title="Отстрани">✕</button></td>`;
+  tr.querySelector("button").addEventListener("click", () => { if (tbody.rows.length > 1) tr.remove(); });
+  tbody.appendChild(tr);
+}
+
+async function uploadPdf(file, extra = {}) {
+  if (!file) return;
+  if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) throw new Error("Само PDF.");
+  if (file.size > 10e6) throw new Error("PDF е поголем од 10 MB.");
+  const fd = new FormData(); fd.append("file", file);
+  for (const [k, v] of Object.entries(extra)) fd.append(k, v);
+  await api(`/patients/${current}/documents`, { method: "POST", body: fd });
+}
+
+async function openPatient(id) {
+  current = id;
+  document.querySelectorAll(".patient").forEach(el => el.classList.toggle("active", el.dataset.id === id));
+  let d;
+  try { d = await api(`/patients/${id}`); } catch (err) { toast(err.message); return; }
+  const root = $("#content"); root.innerHTML = "";
+  root.appendChild($("#patientTpl").content.cloneNode(true));
+  const f = n => root.querySelector(`[data-f="${n}"]`);
+
+  f("initial").textContent = d.senior.display_name[0];
+  f("name").textContent = d.senior.display_name;
+  f("sub").textContent = `Асистентот ѝ се обраќа со „${d.senior.address_as}“`;
+
+  // medicines
+  f("meds").innerHTML = d.medications.length ? d.medications.map(m => `
+    <div class="med"><div class="pill"><i></i></div>
+      <div class="info"><b>${esc(m.name)}</b> <span class="muted">${esc(m.dose)}${m.purpose ? " · " + esc(m.purpose) : ""}</span><br>
+        ${m.times.map(t => `<span class="chip">🕒 ${esc(t)}</span>`).join("")}
+        ${m.schedule_text ? `<span class="muted">${esc(m.schedule_text)}</span>` : ""}</div>
+      <button class="btn danger small" data-med="${esc(m.id)}" data-name="${esc(m.name)}">Отстрани</button></div>`).join("")
+    : '<div class="empty">Нема активни лекови.</div>';
+  root.querySelectorAll("[data-med]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm(`Да се прекине „${b.dataset.name}“ од денес? Потсетниците на телефонот ќе престанат.`)) return;
+    try { await api(`/patients/${id}/medications/${b.dataset.med}`, { method: "DELETE" }); toast("Лекот е прекинат."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  }));
+  f("medForm").addEventListener("submit", async e => {
+    e.preventDefault(); const fd = new FormData(e.target);
+    const body = Object.fromEntries([...fd].map(([k, v]) => [k, String(v).trim() || null]));
+    body.times = body.times.split(",").map(s => s.trim()).filter(Boolean).map(s => s.padStart(5, "0"));
+    try { await api(`/patients/${id}/medications`, { method: "POST", body: JSON.stringify(body) }); toast("Лекот е додаден. Телефонот ќе го земе при следна синхронизација."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  });
+
+  // new result tabs
+  root.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+    root.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
+    root.querySelectorAll("[data-form]").forEach(x => x.classList.toggle("hidden", x.dataset.form !== t.dataset.tab));
+  }));
+  statusPicker(f("statusLab"), "status"); statusPicker(f("statusFinding"), "status");
+  root.querySelectorAll('input[type="date"]').forEach(i => i.value = today());
+  root.querySelectorAll(".file input").forEach(i => i.addEventListener("change", () =>
+    i.nextElementSibling.textContent = i.files[0] ? i.files[0].name : "нема избрано"));
+  const rows = f("valRows"); addValRow(rows, { unit: "mmol/L" });
+  f("addRow").addEventListener("click", () => addValRow(rows));
+
+  // OCR: read a lab report or finding (PDF/photo) and prefill the form; nothing is saved until the doctor submits
+  root.querySelectorAll("[data-ocr]").forEach(btn => {
+    const fm = btn.closest("form"), kind = btn.dataset.ocr, inp = btn.nextElementSibling, out = fm.querySelector(".ocr-out");
+    fm.addEventListener("input", e => e.target.classList.remove("ocr-fill"));  // highlight goes once the doctor edits
+    btn.addEventListener("click", () => inp.click());
+    inp.addEventListener("change", async () => {
+      const file = inp.files[0]; inp.value = "";
+      if (!file) return;
+      if (!["application/pdf", "image/png", "image/jpeg"].includes(file.type)) return toast("Само PDF, PNG или JPEG.");
+      if (file.size > 10e6) return toast("Документот е поголем од 10 MB.");
+      const fd = new FormData(); fd.append("file", file); fd.append("kind", kind);
+      const label = btn.textContent; btn.disabled = true; btn.textContent = "Се чита документот…";
+      let r;
+      try { r = await api(`/patients/${id}/ocr`, { method: "POST", body: fd }); }
+      catch (err) { toast(err.message); return; }
+      finally { btn.disabled = false; btn.textContent = label; }
+      if (!fm.isConnected) return;  // the doctor switched patient meanwhile
+      const el = fm.elements, res = r[kind] || {};
+      fm.querySelectorAll(".ocr-fill").forEach(x => x.classList.remove("ocr-fill"));
+      const fill = (input, v) => { if (v == null || v === "") return; input.value = v; input.classList.add("ocr-fill"); };
+      if (kind === "lab") {
+        fill(el.title, res.title); fill(el.sampled_at, res.sampled_at && String(res.sampled_at).slice(0, 10));
+        rows.innerHTML = "";
+        (res.values || []).forEach(v => addValRow(rows, v));
+        rows.querySelectorAll("input").forEach(i => { if (i.value) i.classList.add("ocr-fill"); });
+        if (!rows.rows.length) addValRow(rows);
+      } else {
+        fill(el.kind, res.kind); fill(el.performed_at, res.performed_at && String(res.performed_at).slice(0, 10)); fill(el.summary, res.summary);
+      }
+      const isPdf = file.type === "application/pdf";
+      if (isPdf) {  // attach the same PDF on save through the existing upload flow
+        const dt = new DataTransfer(); dt.items.add(file);
+        el.pdf.files = dt.files; el.pdf.nextElementSibling.textContent = file.name;
+      }
+      const warnings = res.warnings || [];
+      out.innerHTML = `<b>Вредностите се прочитани автоматски. Проверете ја секоја пред зачувување.</b>
+        ${warnings.length ? `<ul>${warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+        ${isPdf ? "" : '<div class="muted">Фотографијата не се прикачува кон резултатот (се прикачува само PDF).</div>'}
+        <details><summary>Прочитан текст</summary><pre>${esc(r.text || "")}</pre></details>`;
+      out.classList.remove("hidden");
+    });
+  });
+
+  root.querySelector('[data-form="lab"]').addEventListener("submit", async e => {
+    e.preventDefault(); const fm = e.target;
+    const values = [...rows.rows].map(tr => {
+      const o = {}; tr.querySelectorAll("input").forEach(i => o[i.dataset.k] = i.value.trim());
+      return { test_name: o.test_name, unit: o.unit, value: Number(o.value),
+               ref_low: o.ref_low === "" ? null : Number(o.ref_low), ref_high: o.ref_high === "" ? null : Number(o.ref_high) };
+    });
+    const body = { title: fm.title.value, sampled_at: fm.sampled_at.value, status: fm.status.value,
+                   note: fm.note.value, in_person_only: fm.in_person_only.checked, values };
+    try {
+      const r = await api(`/patients/${id}/labs`, { method: "POST", body: JSON.stringify(body) });
+      await uploadPdf(fm.pdf.files[0], { lab_panel_id: r.id });
+      toast("Нацртот е зачуван. Објавете го кога сте спремни."); openPatient(id);
+    } catch (err) { toast(err.message); }
+  });
+  root.querySelector('[data-form="finding"]').addEventListener("submit", async e => {
+    e.preventDefault(); const fm = e.target;
+    const body = { kind: fm.kind.value, performed_at: fm.performed_at.value, summary: fm.summary.value,
+                   status: fm.status.value, note: fm.note.value, in_person_only: fm.in_person_only.checked };
+    try {
+      const r = await api(`/patients/${id}/findings`, { method: "POST", body: JSON.stringify(body) });
+      await uploadPdf(fm.pdf.files[0], { finding_id: r.id });
+      toast("Нацртот е зачуван."); openPatient(id);
+    } catch (err) { toast(err.message); }
+  });
+  root.querySelector('[data-form="note"]').addEventListener("submit", async e => {
+    e.preventDefault();
+    try { await api(`/patients/${id}/notes`, { method: "POST", body: JSON.stringify({ text: e.target.text.value }) }); toast("Нацртот е зачуван."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  });
+
+  // results list
+  const docsFor = (col, rid) => d.documents.filter(x => x[col] === rid);
+  const docLinks = list => list.map(x => `<span class="chip">📄 <a href="/doctor/api/patients/${id}/documents/${esc(x.id)}/file" target="_blank" rel="noopener">${esc(x.file_name)}</a></span>`).join("");
+  const card = (kind, r, title, date, body, docs) => `
+    <div class="result ${r.published_at ? "" : "draft"}">
+      <div class="top"><b>${title}</b>
+        ${r.status ? `<span class="badge ${esc(r.status)}">${STATUS[r.status] || ""}</span>` : ""}
+        <span class="badge ${r.published_at ? "pub" : "draft"}">${r.published_at ? "Објавено" : "Нацрт"}</span></div>
+      <div class="muted">${date}${r.in_person_only ? " · само лично" : ""}</div>
+      ${body}${docs || ""}
+      ${r.published_at ? "" : `<div class="actions">
+        <button class="btn small" data-pub="${kind}/${esc(r.id)}">Објави на пациентот</button>
+        ${kind !== "notes" ? `<button class="btn ghost small" data-att="${kind}/${esc(r.id)}">+ PDF</button>` : ""}
+        <button class="btn danger small" data-del="${kind}/${esc(r.id)}">Избриши</button></div>`}
+    </div>`;
+  const html = [
+    ...d.lab_panels.map(p => card("labs", p, esc(p.title), fmtDate(p.sampled_at),
+      `<table class="vals-view">${p.values.map(v => `<tr><td>${esc(v.test_name)}</td>
+        <td class="${esc(v.flag)}">${esc(Number(v.value))} ${esc(v.unit)} ${FLAG[v.flag] || ""}</td>
+        <td class="muted">${refRange(v.ref_low, v.ref_high)}</td></tr>`).join("")}</table>
+       <p class="note-text">${esc(p.note)}</p>`, docLinks(docsFor("lab_panel_id", p.id)))),
+    ...d.findings.map(x => card("findings", x, esc(x.kind), fmtDate(x.performed_at),
+      `<p class="note-text">${esc(x.summary)}</p><p class="note-text muted">${esc(x.note)}</p>`, docLinks(docsFor("finding_id", x.id)))),
+    ...d.notes.map(n => card("notes", n, "Белешка", fmtDate(n.published_at || n.created_at), `<p class="note-text">${esc(n.text)}</p>`)),
+  ];
+  f("results").innerHTML = html.join("") || '<div class="empty">Нема резултати.</div>';
+
+  root.querySelectorAll("[data-pub]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Да се објави на пациентот? По објавувањето не може да се менува.")) return;
+    try { await api(`/patients/${id}/${b.dataset.pub}/publish`, { method: "POST" }); toast("Објавено. Пациентот може да праша на глас."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  }));
+  root.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Да се избрише нацртот?")) return;
+    try { await api(`/patients/${id}/${b.dataset.del}`, { method: "DELETE" }); toast("Избришано."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  }));
+  root.querySelectorAll("[data-att]").forEach(b => b.addEventListener("click", () => {
+    const [kind, rid] = b.dataset.att.split("/");
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf";
+    inp.onchange = async () => {
+      try { await uploadPdf(inp.files[0], kind === "labs" ? { lab_panel_id: rid } : { finding_id: rid }); toast("PDF е прикачен."); openPatient(id); }
+      catch (err) { toast(err.message); }
+    };
+    inp.click();
+  }));
+
+  // documents
+  f("docs").innerHTML = d.documents.length ? d.documents.map(x => `
+    <div class="doc"><div class="pdfico">PDF</div>
+      <a class="name" href="/doctor/api/patients/${id}/documents/${esc(x.id)}/file" target="_blank" rel="noopener">${esc(x.file_name)}</a>
+      <span class="muted">${Math.max(1, Math.round(x.size_bytes / 1024))} KB</span>
+      <span class="badge ${x.published_at ? "pub" : "draft"}">${x.published_at ? "Објавено" : "Нацрт"}</span>
+      ${x.published_at || x.lab_panel_id || x.finding_id ? "" : `<button class="btn small" data-docpub="${esc(x.id)}">Објави</button>
+        <button class="btn danger small" data-docdel="${esc(x.id)}">✕</button>`}
+    </div>`).join("") : '<div class="empty">Нема документи.</div>';
+  root.querySelectorAll("[data-docpub]").forEach(b => b.addEventListener("click", async () => {
+    try { await api(`/patients/${id}/documents/${b.dataset.docpub}/publish`, { method: "POST" }); toast("Документот е објавен."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  }));
+  root.querySelectorAll("[data-docdel]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Да се избрише документот?")) return;
+    try { await api(`/patients/${id}/documents/${b.dataset.docdel}`, { method: "DELETE" }); toast("Избришано."); openPatient(id); }
+    catch (err) { toast(err.message); }
+  }));
+  const drop = f("drop"), dropInput = f("dropInput");
+  const send = async file => { try { await uploadPdf(file); toast("PDF е прикачен."); openPatient(id); } catch (err) { toast(err.message); } };
+  drop.addEventListener("click", () => dropInput.click());
+  dropInput.addEventListener("change", () => send(dropInput.files[0]));
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); send(e.dataTransfer.files[0]); });
+}
+
+start();
+</script>
+</body>
+</html>

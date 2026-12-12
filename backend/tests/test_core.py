@@ -148,3 +148,34 @@ def test_pair_rate_limit():
     assert not rl.check("a")          # per-client cap
     assert rl.check("b")
     assert not rl.check("c")          # global cap
+
+
+def test_doctor_session_cookie():
+    import time
+    from app import doctor
+    tok = doctor._sign("d1", int(time.time()) + 60)
+    assert doctor._verify(tok) == "d1"
+    assert doctor._verify(tok[:-2] + "xx") is None                       # tampered
+    assert doctor._verify(doctor._sign("d1", int(time.time()) - 1)) is None  # expired
+    assert doctor._verify(None) is None
+
+
+def test_doctor_api_needs_login():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    assert c.get("/doctor/api/patients").status_code == 401
+    assert c.get("/doctor").status_code == 200
+
+
+def test_doctor_auto_login_stops_after_logout(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import doctor
+    from app.main import app
+    monkeypatch.setattr(doctor, "get_repo", lambda: type("R", (), {"pool": object()})())
+    c = TestClient(app)
+    c.get("/doctor")
+    assert doctor._verify(c.cookies.get(doctor.COOKIE).strip('"')) == doctor.settings.doctor_id
+    c.post("/doctor/api/logout")
+    c.get("/doctor")
+    assert not c.cookies.get(doctor.COOKIE)                               # stays logged out

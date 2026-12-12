@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="mk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Внуче · За семејството</title>
+<style>
+  :root {
+    --bg: #FBF8F3; --bg-low: #F2ECE2; --ink: #17201C; --muted: #5B6560; --card: #fff;
+    --green: #13734F; --green-deep: #0B4A35; --green-light: #2FA374; --green-tint: #E3F2EA;
+    /* status colours: red = serious, amber = warning. Never used for data series. */
+    --amber: #B26A00; --amber-mark: #E39A1B; --amber-tint: #FFF3DF; --red: #C62828; --red-tint: #FDECEA;
+    --line: #E6DFD3; --grid: #EFEAE1; --axis: #8A938E;
+    /* data series (validated reference pair) */
+    --series-1: #257de0; --series-2: #f47230; --band: rgba(37,125,224,.13);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  button, input { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 28px; flex-wrap: wrap;
+           background: linear-gradient(120deg, var(--green-deep), var(--green) 60%, var(--green-light)); color: #fff; }
+  header .logo { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.18);
+                 display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .spacer { flex: 1; }
+  header .who { opacity: .92; }
+  .btn { border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer; font-weight: 600; background: var(--green); color: #fff;
+         transition: filter .15s, transform .05s; }
+  .btn:hover { filter: brightness(1.08); } .btn:active { transform: translateY(1px); }
+  .btn.light { background: rgba(255,255,255,.16); color: #fff; }
+  .btn.ghost { background: #fff; color: var(--green); border: 1.5px solid var(--green); }
+  .btn.small { padding: 6px 12px; font-size: 14px; }
+  .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 7px 13px; cursor: pointer; font-size: 15px; }
+  .seg button + button { border-left: 1.5px solid var(--line); }
+  .seg button.on { background: var(--green-tint); color: var(--green-deep); font-weight: 650; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; padding: 24px 28px; max-width: 1480px; margin: 0 auto; }
+  @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } .alerts-card { order: -1; } }
+  @media (max-width: 600px) { main { padding: 14px 12px; gap: 14px; } header { padding: 12px 14px; } .card { padding: 16px 14px; } }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: 0 2px 14px rgba(11,74,53,.07); padding: 20px; }
+  .card > h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .muted { color: var(--muted); font-size: 14px; }
+  .ptitle { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .avatar { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700;
+            font-size: 22px; background: linear-gradient(135deg, var(--green), var(--green-light)); flex: none; }
+  .ptitle h2 { margin: 0; font-size: 24px; }
+  .ptitle .spacer { flex: 1; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+  @media (max-width: 800px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .tile { padding: 12px; } .tile .val { font-size: 25px; } .tiles .tile .val small { display: block; margin: 0; font-size: 13px; } }
+  .tile { background: var(--bg-low); border-radius: 14px; padding: 14px 16px; border-left: 5px solid transparent; transition: background .3s; }
+  .tile.serious { background: var(--red-tint); border-left-color: var(--red); }
+  .tile.warn { background: var(--amber-tint); border-left-color: var(--amber-mark); }
+  .tile .lbl { font-size: 14px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .tile .flag { font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+  .tile.serious .flag { color: var(--red); } .tile.warn .flag { color: var(--amber); }
+  .tile .val { font-size: 32px; font-weight: 700; letter-spacing: -.01em; margin-top: 2px; }
+  .tile .val small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 4px; white-space: nowrap; }
+  .tile .when { font-size: 13px; color: var(--muted); }
+  .charts { display: grid; gap: 18px; margin-top: 22px; }
+  .chart h3 { margin: 0 0 4px; font-size: 18px; }
+  .chart .sub { font-size: 14px; color: var(--muted); display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { display: inline-block; flex: none; }
+  .key i.ln { width: 16px; height: 0; border-top: 2px solid; }
+  .key i.dot { width: 9px; height: 9px; border-radius: 50%; }
+  .key i.box { width: 12px; height: 10px; border-radius: 2px; }
+  .key i.dash { width: 18px; height: 0; border-top: 1.5px dashed var(--muted); }
+  .key svg { flex: none; }
+  .plot { position: relative; }
+  .plot svg { display: block; width: 100%; overflow: visible; }
+  .plot svg:focus { outline: 2px solid var(--green-light); outline-offset: 4px; border-radius: 6px; }
+  .plot svg text { font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+         box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 8px 11px; font-size: 13px; white-space: nowrap; display: none; z-index: 5; color: var(--muted); }
+  .tip .row { display: flex; align-items: center; gap: 7px; }
+  .tip .row b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tip .row i { width: 12px; height: 0; border-top: 2px solid; display: inline-block; }
+  .tip .al { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); font-weight: 650; display: flex; gap: 6px; align-items: center; }
+  .tip .al.serious { color: var(--red); } .tip .al.warn { color: var(--amber); }
+  /* alert markers on the chart */
+  .mk { cursor: default; }
+  .mk.fresh .ring { animation: ring 1.4s ease-out 3; transform-box: fill-box; transform-origin: center; }
+  .mk.fresh .vline { animation: fadein .6s ease; }
+  @keyframes ring { from { transform: scale(1); opacity: .7; } to { transform: scale(3.2); opacity: 0; } }
+  @keyframes fadein { from { opacity: 0; } }
+  /* alerts */
+  .alerts-card { align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+  @media (max-width: 1100px) { .alerts-card { position: static; max-height: none; } }
+  .ahead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .ahead h2 { margin: 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .count { background: var(--red); color: #fff; border-radius: 99px; font-size: 13px; font-weight: 700; padding: 1px 9px; }
+  .count[hidden] { display: none; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--green-light); animation: blink 2s infinite; }
+  .live.off i { background: var(--axis); animation: none; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .alerts { display: grid; gap: 10px; align-content: start; overflow-y: auto; min-height: 0; padding: 2px; }
+  .alert { border-radius: 14px; padding: 12px 14px; background: var(--bg-low); border-left: 5px solid var(--axis); }
+  .alert.serious { background: var(--red-tint); border-left-color: var(--red); }
+  .alert.warn { background: var(--amber-tint); border-left-color: var(--amber-mark); }
+  .alert.seen { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--line); }
+  .alert.fresh { animation: slidein .5s cubic-bezier(.2,.9,.3,1.2), glow 1.6s ease .5s 2; }
+  @keyframes slidein { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes glow { 50% { box-shadow: 0 0 0 5px rgba(198,40,40,.22); } }
+  .alert.warn.fresh { animation: slidein .5s cubic-bezier(.2,.9,.3,1.2), glowa 1.6s ease .5s 2; }
+  @keyframes glowa { 50% { box-shadow: 0 0 0 5px rgba(227,154,27,.3); } }
+  .alert .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sev { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; }
+  .alert.serious .sev { color: var(--red); } .alert.warn .sev { color: var(--amber); } .alert.seen .sev { color: var(--muted); }
+  .alert .when { font-size: 13px; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .alert .title { font-weight: 700; font-size: 17px; margin-top: 4px; }
+  .alert .text { margin: 4px 0 10px; }
+  .alert.seen .title, .alert.seen .text { color: var(--muted); }
+  .alert .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .badge { padding: 2px 9px; border-radius: 99px; background: #fff; border: 1px solid var(--line); font-size: 13px; color: var(--ink); }
+  .badge.model { border-color: #BFD5F2; }
+  .alert .meta .spacer { flex: 1; }
+  .note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  /* toast for a newly arrived alert */
+  .toast { position: fixed; top: 16px; left: 50%; transform: translate(-50%, -140%); z-index: 20; max-width: min(560px, calc(100vw - 24px));
+           background: #fff; border-radius: 14px; border-left: 6px solid var(--red); box-shadow: 0 12px 40px rgba(0,0,0,.22);
+           padding: 14px 18px; display: flex; gap: 12px; align-items: flex-start; cursor: pointer;
+           transition: transform .45s cubic-bezier(.2,.9,.3,1.15); }
+  .toast[hidden], .nodata[hidden] { display: none; }
+  .toast.show { transform: translate(-50%, 0); }
+  .toast.warn { border-left-color: var(--amber-mark); }
+  .toast b { display: block; font-size: 17px; }
+  .toast .tt { font-size: 15px; }
+  .login { max-width: 400px; margin: 12vh auto; }
+  .login input { width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 11px 12px; margin: 10px 0 12px; }
+  .login input:focus { outline: none; border-color: var(--green-light); box-shadow: 0 0 0 3px var(--green-tint); }
+  .err { color: var(--red); font-size: 14px; min-height: 20px; }
+  .empty { padding: 18px; text-align: center; color: var(--muted); background: var(--bg-low); border-radius: 12px; }
+  .nodata { position: absolute; inset: 20px 0 30px 44px; display: grid; place-items: center; color: var(--muted); font-size: 14px; pointer-events: none; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.data th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: #fff; }
+  .tbl { max-height: 320px; overflow: auto; margin-top: 6px; }
+  details summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; margin-top: 8px; width: max-content; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">В</div>
+  <h1>Внуче · За семејството</h1>
+  <div class="spacer"></div>
+  <span class="who" id="who"></span>
+  <button class="btn light small" id="logout" hidden>Одјава</button>
+</header>
+
+<section class="card login" id="loginBox" hidden>
+  <h2>Најава</h2>
+  <p class="muted">Најава за семејството. Тука ги гледате пулсот, притисокот и известувањата за вашиот близок.</p>
+  <form id="loginForm">
+    <input type="password" id="pw" placeholder="Лозинка" autocomplete="current-password" required aria-label="Лозинка">
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="btn" type="submit">Најави се</button>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <div style="min-width:0">
+    <section class="card">
+      <div class="ptitle">
+        <div class="avatar" id="avatar" aria-hidden="true"></div>
+        <div>
+          <h2 id="pname"></h2>
+          <div class="muted">Паметен часовник и апарат за притисок</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="seg" id="range" role="group" aria-label="Период">
+          <button data-d="1">24 часа</button><button data-d="3">3 дена</button><button data-d="7" class="on">7 дена</button><button data-d="14">14 дена</button>
+        </div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </section>
+    <div class="charts" id="charts"></div>
+  </div>
+  <aside class="card alerts-card" aria-label="Известувања">
+    <div class="ahead"><h2>Известувања</h2><span class="count" id="count" hidden></span>
+      <span class="live" id="live"><i></i>во живо</span></div>
+    <div class="alerts" id="alerts" aria-live="polite"><div class="empty">Нема известувања.</div></div>
+    <p class="muted note">Известувањата ги дава <b>правило</b> со прагови (на пр. притисок ≥ 180/110, пулс над 120 во мирување,
+      кислород под 90 %) или <b>моделот</b>, кога податоците се необични за неа; бројот до „модел“ е колку моделот е сигурен.
+      <b>Ова не е медицинска дијагноза.</b> Ако нешто ве загрижува, јавете ѝ се или јавете се на лекарот.</p>
+  </aside>
+</main>
+
+<div class="toast" id="toast" role="alert" hidden></div>
+
+<script>
+const TZ = "Europe/Skopje";
+// Dates and numbers are formatted by hand: many browsers ship without Macedonian locale data.
+const MONTHS = ["јан", "фев", "мар", "апр", "мај", "јун", "јул", "авг", "сеп", "окт", "ное", "дек"];
+const WDAYS = ["нед", "пон", "вто", "сре", "чет", "пет", "саб"];
+const _parts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function sk(ms) {  // Skopje wall-clock parts of an epoch-ms timestamp
+  const p = Object.fromEntries(_parts.formatToParts(ms).map(x => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day, hh: p.hour.padStart(2, "0"), mm: p.minute, wd: new Date(Date.UTC(+p.year, +p.month - 1, +p.day)).getUTCDay() };
+}
+const fmtTime = { format: ms => { const p = sk(ms); return `${p.hh}:${p.mm}`; } };
+const fmtDay = { format: ms => { const p = sk(ms); return `${p.d} ${MONTHS[p.mo - 1]}`; } };
+const fmtWd = { format: ms => { const p = sk(ms); return `${WDAYS[p.wd]}, ${p.d} ${MONTHS[p.mo - 1]}`; } };
+const fmtFull = { format: ms => { const p = sk(ms); return `${WDAYS[p.wd]}, ${p.d} ${MONTHS[p.mo - 1]}, ${p.hh}:${p.mm}`; } };
+const num = (x, d = 0) => {
+  if (x == null) return "–";
+  const [i, f] = Math.abs(Number(x)).toFixed(d).split(".");
+  const g = i.length > 4 ? i.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : i;  // 4027, 12.400 (Macedonian style)
+  const fr = f && +f ? "," + f.replace(/0+$/, "") : "";
+  return (Number(x) < 0 ? "−" : "") + g + fr;
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const HOUR = 3600e3;
+
+let senior = null, days = 7, lastAlertId = 0, alerts = [], data = null, firstLoad = true;
+const freshIds = new Set();   // alerts that arrived while the page was open (animate once)
+
+async function api(path, opts = {}) {
+  const r = await fetch("/caregiver/api" + path, { credentials: "same-origin", ...opts,
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) } });
+  if (r.status === 401) { showLogin(); throw new Error("401"); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+function showLogin() {
+  stopTimers(); senior = null;
+  $("app").hidden = true; $("loginBox").hidden = false; $("logout").hidden = true; $("who").textContent = "";
+  $("pw").focus();
+}
+function stopTimers() { clearInterval(window._t1); clearInterval(window._t2); }
+
+$("loginForm").onsubmit = async e => {
+  e.preventDefault(); $("loginErr").textContent = "";
+  let r;
+  try {
+    r = await fetch("/caregiver/api/login", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
+  } catch { $("loginErr").textContent = "Нема врска со серверот."; return; }
+  if (!r.ok) {
+    $("loginErr").textContent = r.status === 401 ? "Погрешна лозинка." : r.status === 429 ? "Премногу обиди. Пробајте пак за една минута."
+      : r.status === 503 ? "Демо профилот не е подготвен." : "Грешка при најава.";
+    return;
+  }
+  $("pw").value = ""; start();
+};
+$("logout").onclick = async () => { await fetch("/caregiver/api/logout", { method: "POST", credentials: "same-origin" }); showLogin(); };
+$("range").onclick = e => {
+  const d = e.target.dataset.d; if (!d) return;
+  days = +d; [...$("range").children].forEach(b => b.classList.toggle("on", b === e.target)); loadVitals();
+};
+
+async function start() {
+  let me;
+  try { me = await api("/me"); } catch { return; }
+  $("loginBox").hidden = true; $("app").hidden = false; $("logout").hidden = false;
+  $("who").textContent = me.display_name;
+  senior = me.seniors[0];
+  if (!senior) { $("pname").textContent = "Нема поврзани лица"; return; }
+  $("pname").textContent = senior.display_name;
+  $("avatar").textContent = senior.display_name.trim()[0] || "";
+  lastAlertId = 0; alerts = []; firstLoad = true; freshIds.clear();
+  await Promise.all([loadVitals(), loadAlerts()]);
+  stopTimers();
+  window._t1 = setInterval(loadAlerts, 3000);
+  window._t2 = setInterval(loadVitals, 15000);
+}
+
+// ---------------------------------------------------------------- alerts
+const WARN = new Set(["inactivity", "bp_drift"]);
+const SOURCE = { "rule": "правило", "model": "модел", "rule+model": "правило + модел" };
+const sev = a => WARN.has(a.class) ? "warn" : "serious";
+// Icons: triangle for serious, circle for warning (shape differs, not only colour).
+const ICON = {
+  serious: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 19 18H1z" fill="currentColor"/><path d="M10 7.5v5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="15.3" r="1.2" fill="#fff"/></svg>',
+  warn: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M10 5v6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="14.3" r="1.2" fill="#fff"/></svg>',
+};
+const SEV_LABEL = { serious: "Итно", warn: "Внимание" };
+
+async function loadAlerts() {
+  if (!senior) return;
+  let fresh;
+  try { fresh = await api(`/seniors/${senior.id}/alerts?after_id=${lastAlertId}`); $("live").classList.remove("off"); }
+  catch { $("live").classList.add("off"); return; }
+  const wasFirst = firstLoad; firstLoad = false;
+  if (!fresh.length) { if (wasFirst) renderAlerts(); return; }
+  lastAlertId = Math.max(lastAlertId, ...fresh.map(a => a.id));
+  const known = new Set(alerts.map(a => a.id));
+  fresh = fresh.filter(a => !known.has(a.id));
+  if (!wasFirst) fresh.forEach(a => freshIds.add(a.id));
+  alerts = [...fresh, ...alerts].sort((a, b) => b.ts - a.ts || b.id - a.id).slice(0, 200);
+  renderAlerts();
+  if (!wasFirst && fresh.length) { showToast(fresh[0]); loadVitals(); }
+  else if (data) { renderTiles(); renderCharts(); }
+  setTimeout(() => fresh.forEach(a => freshIds.delete(a.id)), 6000);
+}
+
+function sourceBadge(a) {
+  const label = SOURCE[a.source] || esc(a.source);
+  const p = a.score != null && a.source !== "rule" ? ` · ${Math.round(a.score * 100)} %` : "";
+  const tip = a.source === "rule" ? "Вредноста е над/под зададен праг"
+    : "Моделот проценува колку е необично за неа" + (p ? `; сигурност ${Math.round(a.score * 100)} %` : "");
+  return `<span class="badge ${a.source !== "rule" ? "model" : ""}" title="${esc(tip)}">${label}${p}</span>`;
+}
+
+function renderAlerts() {
+  const box = $("alerts");
+  const unseen = alerts.filter(a => a.status !== "seen").length;
+  $("count").hidden = !unseen; $("count").textContent = unseen;
+  $("count").setAttribute("aria-label", `${unseen} нови`);
+  document.title = (unseen ? `(${unseen}) ` : "") + "Внуче · За семејството";
+  if (!alerts.length) { box.innerHTML = '<div class="empty">Нема известувања. Сè е во ред.</div>'; return; }
+  box.innerHTML = alerts.map(a => {
+    const s = sev(a), seen = a.status === "seen";
+    return `<article class="alert ${s} ${seen ? "seen" : ""} ${freshIds.has(a.id) ? "fresh" : ""}" id="al-${+a.id}">
+      <div class="top"><span class="sev">${ICON[s]}${seen ? "Видено" : SEV_LABEL[s]}</span>
+        <span class="when">${esc(fmtFull.format(a.ts))}</span></div>
+      <div class="title">${esc(a.title)}</div>
+      <div class="text">${esc(a.text)}</div>
+      <div class="meta">${sourceBadge(a)}<span class="spacer"></span>
+        ${seen ? "" : `<button class="btn ghost small" data-seen="${+a.id}">Означи како видено</button>`}</div>
+    </article>`;
+  }).join("");
+  box.querySelectorAll("[data-seen]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/seniors/${senior.id}/alerts/${b.dataset.seen}/seen`, { method: "POST" }); } catch { b.disabled = false; return; }
+    const a = alerts.find(a => a.id === +b.dataset.seen); if (a) a.status = "seen";
+    freshIds.delete(+b.dataset.seen);
+    renderAlerts(); if (data) { renderTiles(); renderCharts(); }
+  });
+}
+
+let toastTimer;
+function showToast(a) {
+  const t = $("toast"), s = sev(a);
+  t.className = "toast " + (s === "warn" ? "warn" : "");
+  t.innerHTML = `<span style="color:var(--${s === "warn" ? "amber" : "red"})">${ICON[s].replace(/18/g, "26")}</span>
+    <div><b>${esc(a.title)}</b><div class="tt">${esc(a.text)}</div></div>`;
+  t.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add("show")));
+  t.onclick = () => { hideToast(); const el = $("al-" + a.id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 9000);
+}
+function hideToast() { $("toast").classList.remove("show"); }
+
+// ---------------------------------------------------------------- vitals
+async function loadVitals() {
+  if (!senior) return;
+  try { data = await api(`/seniors/${senior.id}/vitals?days=${days}`); } catch { return; }
+  renderTiles(); renderCharts();
+}
+
+function ago(ms) {
+  if (!ms) return "нема податок";
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? "сега" : m < 60 ? `пред ${m} мин` : m < 1440 ? `пред ${Math.round(m / 60)} ч` : fmtFull.format(ms);
+}
+
+// Tile gets the status of the worst unseen alert of its classes in the last 12 hours.
+function tileStatus(classes) {
+  const recent = alerts.filter(a => a.status !== "seen" && classes.includes(a.class) && Date.now() - a.ts < 12 * HOUR);
+  if (!recent.length) return null;
+  return recent.some(a => sev(a) === "serious") ? "serious" : "warn";
+}
+
+function renderTiles() {
+  const n = data.now;
+  const tiles = [
+    ["Пулс", n.hr == null ? "–" : `${num(n.hr)}<small>удари/мин</small>`, ago(n.hr_at), ["tachycardia", "bradycardia"]],
+    ["Притисок", n.sys == null ? "–" : `${num(n.sys)}/${num(n.dia)}<small>mmHg</small>`, ago(n.bp_at), ["hypertension", "hypotension", "bp_drift"]],
+    ["Кислород", n.spo2 == null ? "–" : `${num(n.spo2)}<small>%</small>`, ago(n.spo2_at), ["desaturation"]],
+    ["Чекори денес", n.steps_today == null ? "–" : num(n.steps_today), "од полноќ", ["inactivity"]],
+  ];
+  $("tiles").innerHTML = tiles.map(([l, v, w, cls]) => {
+    const st = tileStatus(cls);
+    return `<div class="tile ${st || ""}"><div class="lbl">${l}${st ? `<span class="flag">${ICON[st].replace(/18/g, "14")}${SEV_LABEL[st]}</span>` : ""}</div>
+      <div class="val">${v}</div><div class="when">${esc(w)}</div></div>`;
+  }).join("");
+}
+
+const KEY = {
+  line: c => `<i class="ln" style="border-color:${c}"></i>`,
+  dot: c => `<i class="dot" style="background:${c}"></i>`,
+  box: c => `<i class="box" style="background:${c}"></i>`,
+  dash: () => `<i class="dash"></i>`,
+};
+const CHARTS = [
+  { id: "hr", title: "Пулс", unit: "удари/мин", refs: [40, 120], classes: ["tachycardia", "bradycardia"],
+    keys: `<span class="key">${KEY.line("var(--series-1)")}просек по час</span><span class="key">${KEY.box("var(--band)")}најнизок–највисок</span><span class="key">${KEY.dash()}прагови 40 и 120</span>` },
+  { id: "bp", title: "Крвен притисок", unit: "mmHg", refs: [90, 180], classes: ["hypertension", "hypotension", "bp_drift"],
+    keys: `<span class="key">${KEY.dot("var(--series-1)")}горен (систолен)</span><span class="key">${KEY.dot("var(--series-2)")}долен (дијастолен)</span><span class="key">${KEY.dash()}прагови 90 и 180</span>` },
+  { id: "spo2", title: "Кислород во крвта", unit: "%", refs: [90], classes: ["desaturation"],
+    keys: `<span class="key">${KEY.line("var(--series-1)")}најнизок по час</span><span class="key">${KEY.dash()}праг 90 %</span>` },
+  { id: "steps", title: "Чекори", unit: "по час", refs: [], classes: ["inactivity"],
+    keys: `<span class="key">чекори во секој час</span>` },
+];
+const MARK_SERIOUS = `<span class="key"><svg width="14" height="13" viewBox="0 0 14 13" aria-hidden="true"><path d="M7,1 l6,11 h-12z" fill="var(--red)"/></svg>итно известување</span>`;
+const MARK_WARN = `<span class="key"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="var(--amber-mark)"/></svg>известување „внимание“</span>`;
+const markKeys = c => (c.classes.some(k => !WARN.has(k)) ? MARK_SERIOUS : "") + (c.classes.some(k => WARN.has(k)) ? MARK_WARN : "");
+
+function renderCharts() {
+  const box = $("charts");
+  if (!box.children.length) {
+    box.innerHTML = CHARTS.map(c => `<section class="card chart" id="c-${c.id}">
+      <h3>${c.title} <span class="muted" style="font-weight:500">(${c.unit})</span></h3><div class="sub">${c.keys}${markKeys(c)}</div>
+      <div class="plot"><svg role="img" tabindex="0"></svg><div class="tip"></div><div class="nodata" hidden>Нема податоци за овој период.</div></div>
+      <details><summary>Прикажи табела</summary><div class="tbl"></div></details></section>`).join("");
+  }
+  for (const c of CHARTS) drawChart(c);
+}
+
+function niceTicks(lo, hi, n = 4) {
+  const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || mag * 10;
+  const out = []; for (let v = Math.floor(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  if (out[out.length - 1] < hi) out.push(+(out[out.length - 1] + step).toFixed(6));
+  return out;
+}
+
+// Local (Skopje) midnight at or before ms.
+function skopjeMidnight(ms) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(ms).map(x => [x.type, x.value]));
+  const off = new Date(ms).toLocaleString("en-US", { timeZone: TZ, timeZoneName: "longOffset" }).match(/GMT([+-]\d\d:\d\d)?/);
+  return new Date(`${p.year}-${p.month}-${p.day}T00:00:00${off && off[1] ? off[1] : "Z"}`).getTime();
+}
+
+function hourRange(t) { return `${fmtWd.format(t)}, ${fmtTime.format(t)}–${fmtTime.format(t + HOUR)}`; }
+
+function drawChart(c) {
+  const el = $("c-" + c.id), svg = el.querySelector(".plot svg"), tip = el.querySelector(".tip");
+  const W = Math.max(280, svg.clientWidth || 800), narrow = W < 520;
+  const Hh = narrow ? 170 : 200, m = { l: 40, r: 36, t: 16, b: 26 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`); svg.setAttribute("height", Hh);
+  const t0 = data.from, t1 = data.to + (data.to - data.from) * .015, pw = W - m.l - m.r, ph = Hh - m.t - m.b;
+  const x = t => m.l + (t - t0) / (t1 - t0) * pw;
+  const rows = (data[c.id] || []).filter(r => r[0] >= t0 - HOUR);
+  el.querySelector(".nodata").hidden = rows.length > 0;
+  let lo, hi;
+  if (c.id === "hr") { lo = Math.min(40, ...rows.map(r => r[2])); hi = Math.max(120, ...rows.map(r => r[3])); }
+  else if (c.id === "bp") { lo = Math.min(60, ...rows.map(r => r[2])); hi = Math.max(180, ...rows.map(r => r[1])); }
+  else if (c.id === "spo2") { lo = Math.min(85, ...rows.map(r => r[1])); hi = 100; }
+  else { lo = 0; hi = Math.max(100, ...rows.map(r => r[1])); }
+  const ticks = niceTicks(lo, hi, narrow ? 3 : 4); lo = ticks[0]; hi = Math.max(hi, ticks[ticks.length - 1]);
+  const y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const fmtTick = v => v >= 10000 ? num(v / 1000) + "K" : num(v);
+  let s = "";
+  // recessive grid + y ticks
+  for (const v of ticks) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${fmtTick(v)}</text>`;
+  // x axis: midnights (or every 6 h for 24 h); thin out labels so they never collide
+  const stepX = days === 1 ? 6 * HOUR : 86400e3;
+  const ticksX = [];
+  for (let t = skopjeMidnight(t0); t <= t1; t += stepX) if (t >= t0) ticksX.push(days === 1 ? t : skopjeMidnight(t + 3 * HOUR));
+  const maxLabels = Math.max(2, Math.floor(pw / 64)), every = Math.ceil(ticksX.length / maxLabels);
+  ticksX.forEach((t, i) => {
+    s += `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${Hh - m.b}" stroke="var(--grid)"/>`;
+    if (i % every === 0) s += `<text x="${x(t) + (days === 1 ? 0 : 4)}" y="${Hh - 8}" text-anchor="${days === 1 ? "middle" : "start"}">${days === 1 ? fmtTime.format(t) : fmtDay.format(t)}</text>`;
+  });
+  const gap = c.id === "bp" ? Infinity : 1.5 * HOUR;   // break hourly lines where the watch was off (charging)
+  const line = pts => pts.map((p, i) => (i && p[0] - pts[i - 1][0] <= gap ? "L" : "M") + x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join("");
+  // data marks
+  if (c.id === "hr") {
+    let band = "", seg = [];
+    const flush = () => {
+      if (seg.length > 1) band += "M" + seg.map(r => `${x(r[0]).toFixed(1)},${y(r[3]).toFixed(1)}`).join("L") + "L" + seg.slice().reverse().map(r => `${x(r[0]).toFixed(1)},${y(r[2]).toFixed(1)}`).join("L") + "Z";
+      seg = [];
+    };
+    rows.forEach((r, i) => { if (i && r[0] - rows[i - 1][0] > gap) flush(); seg.push(r); }); flush();
+    s += `<path d="${band}" fill="var(--band)"/>`;
+  }
+  if (c.id === "steps") {
+    const slot = pw / (days * 24), bw = Math.min(24, Math.max(1, slot - 2)), rr = Math.min(4, bw / 2);
+    for (const r of rows) if (r[1] > 0) {
+      const bx = x(r[0]) + (slot - bw) / 2, by = y(r[1]), base = y(0), h = base - by, k = Math.min(rr, h);
+      s += `<path d="M${bx},${base}V${by + k}Q${bx},${by} ${bx + k},${by}H${bx + bw - k}Q${bx + bw},${by} ${bx + bw},${by + k}V${base}Z" fill="var(--series-1)"/>`;
+    }
+  }
+  // reference lines: dashed, secondary text colour, value at the right end; over bars, under lines
+  for (const v of c.refs) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4" opacity=".75"/>` +
+    `<text x="${W - m.r + 6}" y="${y(v) + 4}">${num(v)}</text>`;
+  if (c.id === "hr") s += `<path d="${line(rows.map(r => [r[0], r[1]]))}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (c.id === "spo2") s += `<path d="${line(rows)}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (c.id === "bp") {
+    s += `<path d="${line(rows.map(r => [r[0], r[1]]))}" fill="none" stroke="var(--series-1)" stroke-width="1.5" opacity=".4"/>` +
+         `<path d="${line(rows.map(r => [r[0], r[2]]))}" fill="none" stroke="var(--series-2)" stroke-width="1.5" opacity=".4"/>`;
+    for (const r of rows) s += `<circle cx="${x(r[0]).toFixed(1)}" cy="${y(r[1]).toFixed(1)}" r="4.5" fill="var(--series-1)" stroke="#fff" stroke-width="2"/>` +
+                               `<circle cx="${x(r[0]).toFixed(1)}" cy="${y(r[2]).toFixed(1)}" r="4.5" fill="var(--series-2)" stroke="#fff" stroke-width="2"/>`;
+  }
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Hh - m.b}" y2="${Hh - m.b}" stroke="var(--axis)"/>`;
+  // alert markers: status colour + shape (triangle serious, circle warning); the list and tooltip carry the label
+  const marks = alerts.filter(a => c.classes.includes(a.class) && a.ts >= t0 && a.ts <= t1 + 60e3);
+  for (const a of marks) {
+    const s2 = sev(a), col = s2 === "warn" ? "var(--amber-mark)" : "var(--red)", ax = Math.min(x(a.ts), W - m.r).toFixed(1);
+    const glyph = s2 === "warn"
+      ? `<circle cx="${ax}" cy="${m.t - 4}" r="6" fill="${col}" stroke="#fff" stroke-width="1.5"/>`
+      : `<path d="M${ax},${m.t - 11} l7,12 h-14z" fill="${col}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`;
+    s += `<g class="mk ${freshIds.has(a.id) ? "fresh" : ""}" opacity="${a.status === "seen" ? .45 : 1}">
+      <line class="vline" x1="${ax}" x2="${ax}" y1="${m.t}" y2="${Hh - m.b}" stroke="${col}" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <circle class="ring" cx="${ax}" cy="${m.t - 4}" r="6" fill="none" stroke="${col}" stroke-width="2" opacity="0"/>${glyph}</g>`;
+  }
+  s += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${Hh - m.b}" stroke="var(--ink)" stroke-width="1" opacity="0"/>`;
+  if (c.id === "bp") s += `<circle class="hl1" r="6.5" fill="none" stroke="var(--ink)" stroke-width="1.5" opacity="0"/><circle class="hl2" r="6.5" fill="none" stroke="var(--ink)" stroke-width="1.5" opacity="0"/>`;
+  s += `<rect x="${m.l}" y="0" width="${pw}" height="${Hh}" fill="transparent" class="hit"/>`;
+  svg.innerHTML = s;
+  const last = rows[rows.length - 1];
+  svg.setAttribute("aria-label", `${c.title}, последни ${days === 1 ? "24 часа" : days + " дена"}` +
+    (last ? `; последно: ${c.id === "bp" ? num(last[1]) + "/" + num(last[2]) : num(last[1])} ${c.unit}` : "; нема податоци") +
+    ". Стрелките лево и десно ги минуваат вредностите.");
+
+  // hover / keyboard: crosshair snaps to the nearest data position; one tooltip lists every series there
+  const hit = svg.querySelector(".hit"), cross = svg.querySelector(".cross");
+  let idx = -1;
+  const show = i => {
+    if (!rows.length) return;
+    idx = Math.max(0, Math.min(rows.length - 1, i));
+    const r = rows[idx], cx = c.id === "steps" ? x(r[0]) + pw / (days * 24) / 2 : x(r[0]);
+    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("opacity", .3);
+    const when = c.id === "bp" ? fmtFull.format(r[0]) : hourRange(r[0]);
+    const row = (col, v, lbl) => `<div class="row">${col ? `<i style="border-color:${col}"></i>` : ""}<b>${v}</b>${lbl}</div>`;
+    let body = c.id === "hr" ? row("var(--series-1)", num(r[1]), "просек") + row("", `${num(r[2])}–${num(r[3])}`, "најнизок–највисок")
+      : c.id === "bp" ? row("var(--series-1)", num(r[1]), "горен") + row("var(--series-2)", num(r[2]), "долен")
+      : c.id === "spo2" ? row("var(--series-1)", num(r[1]) + " %", "најнизок") : row("var(--series-1)", num(r[1]), "чекори");
+    const span = c.id === "bp" ? 30 * 60e3 : HOUR;
+    for (const a of marks.filter(a => a.ts >= r[0] - (c.id === "bp" ? span : 0) && a.ts < r[0] + span))
+      body += `<div class="al ${sev(a)}">${ICON[sev(a)].replace(/18/g, "14")}${esc(a.title)} · ${esc(fmtTime.format(a.ts))}</div>`;
+    tip.innerHTML = `<div style="margin-bottom:3px">${esc(when)}</div>${body}`;
+    tip.style.display = "block";
+    if (c.id === "bp") {
+      for (const [k, v] of [["hl1", r[1]], ["hl2", r[2]]]) { const h = svg.querySelector("." + k); h.setAttribute("cx", x(r[0])); h.setAttribute("cy", y(v)); h.setAttribute("opacity", 1); }
+    }
+    const bb = svg.getBoundingClientRect(), px = cx / W * bb.width, tw = tip.offsetWidth;
+    const left = px + 14 + tw > bb.width ? px - 14 - tw : px + 14;
+    tip.style.left = Math.max(0, left) + "px"; tip.style.top = (m.t / Hh * bb.height + 4) + "px";
+  };
+  const hide = () => { tip.style.display = "none"; cross.setAttribute("opacity", 0); svg.querySelectorAll(".hl1,.hl2").forEach(h => h.setAttribute("opacity", 0)); };
+  hit.onpointermove = e => {
+    if (!rows.length) return;
+    const bb = svg.getBoundingClientRect(), px = (e.clientX - bb.left) * W / bb.width;
+    const t = t0 + (px - m.l) / pw * (t1 - t0) - (c.id === "steps" ? HOUR / 2 : 0);
+    let bi = 0; rows.forEach((r, i) => { if (Math.abs(r[0] - t) < Math.abs(rows[bi][0] - t)) bi = i; });
+    show(bi);
+  };
+  hit.onpointerleave = hide;
+  svg.onfocus = () => show(rows.length - 1);
+  svg.onblur = hide;
+  svg.onkeydown = e => {
+    if (e.key === "ArrowLeft") { show(idx - 1); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { show(idx + 1); e.preventDefault(); }
+    else if (e.key === "Escape") hide();
+  };
+
+  // table view (newest first)
+  const head = { hr: ["Час", "Просек", "Најнизок", "Највисок"], bp: ["Време", "Горен", "Долен"], spo2: ["Час", "Најнизок %"], steps: ["Час", "Чекори"] }[c.id];
+  el.querySelector(".tbl").innerHTML = rows.length ? `<table class="data"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${
+    rows.slice().reverse().map(r => `<tr><td>${esc(c.id === "bp" ? fmtFull.format(r[0]) : hourRange(r[0]))}</td>${r.slice(1).map(v => `<td>${num(v, c.id === "hr" ? 1 : 0)}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>` : '<div class="empty">Нема податоци.</div>';
+}
+
+let rz;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data) renderCharts(); }, 120); });
+start();
+</script>
+</body>
+</html>

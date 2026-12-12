@@ -11,6 +11,8 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - SUPABASE_URL=${SUPABASE_URL:-}
       - AUDIT_KEY=${AUDIT_KEY}
+      - DOCTOR_PASSWORD=${DOCTOR_PASSWORD:-}
+      - DOCTOR_SESSION_SECRET=${DOCTOR_SESSION_SECRET:-}
       - LLM_PROVIDER=vezilka
       - VEZILKA_BASE_URL=https://litellm.vezilka.ai/v1
       - VEZILKA_MODEL=${VEZILKA_MODEL:-qwen4-2}

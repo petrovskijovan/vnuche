@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEMO ONLY: allows http:// so the demo APK can also use a laptop backend on Wi-Fi. Fake patient data only. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

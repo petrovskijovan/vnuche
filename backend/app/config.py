@@ -23,8 +23,25 @@ class Settings:
     asr_model: str = os.getenv("ASR_MODEL", "whisper")  # gateway model: whisper, moonshine-base, moonshine-tiny
     asr_local_model: str = os.getenv("ASR_LOCAL_MODEL", "small")  # faster-whisper name or path
     tts_model: str = os.getenv("TTS_MODEL", "omnivoice")
+    # Doctor panel OCR (app/ocr.py): paddleocr-v8 via /ocr, dots.mocr (vision chat) as fallback.
+    ocr_model: str = os.getenv("OCR_MODEL", "dots.mocr")  # vision chat model (/chat/completions)
+    ocr_fallback_model: str = os.getenv("OCR_FALLBACK_MODEL", "paddleocr-v8")  # /ocr model
     asr_device: str = os.getenv("ASR_DEVICE", "cpu")
     asr_compute_type: str = os.getenv("ASR_COMPUTE_TYPE", "int8")
+
+    # Doctor panel (demo login): one password for the demo doctor; sessions signed with the secret.
+    doctor_password: str = os.getenv("DOCTOR_PASSWORD", "")
+    doctor_id: str = os.getenv("DOCTOR_ID", "00000000-0000-0000-0000-0000000000d1")
+    doctor_session_secret: str = os.getenv("DOCTOR_SESSION_SECRET", "")
+    # Opening /doctor signs in the demo doctor until the browser logs out. Turn off with real data.
+    doctor_auto_login: bool = os.getenv("DOCTOR_AUTO_LOGIN", "1") == "1"
+
+    # Caregiver page at /caregiver (demo login, like the doctor panel): one password for the demo
+    # caregiver (CAREGIVER_ID, created by scripts.seed_demo). Sessions use DOCTOR_SESSION_SECRET.
+    caregiver_password: str = os.getenv("CAREGIVER_PASSWORD", "")
+    caregiver_id: str = os.getenv("CAREGIVER_ID", "00000000-0000-0000-0000-0000000000c1")
+    # Lets ml/sensors/replay.py wipe the demo senior's readings (DELETE /device/vitals). Demo only.
+    vitals_demo_reset: bool = os.getenv("VITALS_DEMO_RESET", "") == "1"
 
     audit_key: str = os.getenv("AUDIT_KEY", "")
     audit_retention_days: int = int(os.getenv("AUDIT_RETENTION_DAYS", "30"))

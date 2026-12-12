@@ -1,0 +1,192 @@
+"""Caregiver page (sensor-plan.md, open question 9): vital-sign charts and live alerts.
+
+No login required: without a session the page opens as the demo caregiver (CAREGIVER_ID). The
+optional password login (CAREGIVER_PASSWORD) still works and sets a signed HttpOnly cookie. A caregiver sees only seniors linked
+to them with health_access. Alerts show values (decided by the team). Every read of health data
+is logged in caregiver_views (PgRepo).
+
+Works with the in-memory demo patient too (FixtureRepo), so the demo runs without a database.
+"""
+
+import hmac
+import time
+from pathlib import Path
+
+import numpy as np
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from app.config import settings
+from app.doctor import _sign, _verify
+from app.repo import get_repo
+from app.vitals.features import H, local_hhmm, utc_offset_s
+
+router = APIRouter()
+
+COOKIE = "vnuche_caregiver"
+SESSION_SECONDS = 12 * 3600
+PREFIX = "cg:"  # keeps caregiver and doctor sessions apart (same signing key)
+_STATIC = Path(__file__).parent / "static"
+
+TITLES = {
+    "hypertension": "Висок притисок", "hypotension": "Низок притисок",
+    "tachycardia": "Забрзан пулс", "bradycardia": "Бавен пулс",
+    "desaturation": "Низок кислород", "inactivity": "Нема движење",
+    "bp_drift": "Притисокот расте",
+}
+
+
+def require_caregiver(vnuche_caregiver: str | None = Cookie(None)) -> str:
+    """No login required (team decision for the demo): without a valid session the page opens as
+    the demo caregiver (CAREGIVER_ID). Anyone with the URL sees her vitals."""
+    sid = _verify(vnuche_caregiver)
+    if sid and sid.startswith(PREFIX):
+        return sid[len(PREFIX):]
+    return settings.caregiver_id
+
+
+def _senior(caregiver_id: str, senior_id: str) -> dict:
+    for s in get_repo().caregiver_seniors(caregiver_id):
+        if str(s["id"]) == senior_id:
+            return s
+    raise HTTPException(404, "senior not found")
+
+
+def _num(x) -> str:
+    return f"{x:g}".replace(".", ",")
+
+
+def alert_text(a: dict, name: str) -> str:
+    v, cls, at = a.get("values") or {}, a["class"], local_hhmm(a["ts"])
+    bp = f": {v['sys']}/{v['dia']}" if v.get("sys") and v.get("dia") else ""
+    if cls in ("hypertension", "hypotension"):
+        return f"{TITLES[cls]} кај {name}{bp} во {at}."
+    if cls == "tachycardia":
+        hr = f": {v['hr']} отчукувања во минута" if v.get("hr") else ""
+        return f"Забрзан пулс во мирување кај {name}{hr} во {at}."
+    if cls == "bradycardia":
+        hr = f": {v['hr']} отчукувања во минута" if v.get("hr") else ""
+        return f"Бавен пулс кај {name}{hr} во {at}."
+    if cls == "desaturation":
+        o = f": {v['spo2']} %" if v.get("spo2") else ""
+        return f"Низок кислород во крвта кај {name}{o} во {at}."
+    if cls == "inactivity":
+        h = f" веќе {_num(v['hours'])} часа" if v.get("hours") else ""
+        return f"Нема движење кај {name}{h} (во {at})."
+    if cls == "bp_drift":
+        base = f", вообичаено {v['sys_base']}/{v['dia_base']}" if v.get("sys_base") else ""
+        avg = f": просек {v['sys']}/{v['dia']} во последните 3 дена{base}" if v.get("sys") else ""
+        return f"Притисокот кај {name} расте последните денови{avg}."
+    return f"Известување за {name} во {at}."
+
+
+# ------------------------------------------------------------------ pages and login
+
+@router.get("/caregiver", include_in_schema=False)
+def page():
+    return FileResponse(_STATIC / "caregiver.html", media_type="text/html; charset=utf-8")
+
+
+class LoginIn(BaseModel):
+    password: str
+
+
+@router.post("/caregiver/api/login")
+def login(body: LoginIn, request: Request, response: Response):
+    from app.main import _client_key, _pair_limit  # same brute-force limit as pairing
+    if not _pair_limit.check("caregiver:" + _client_key(request)):
+        raise HTTPException(429, "too many attempts, try again in a minute")
+    if not settings.caregiver_password or not hmac.compare_digest(body.password.encode(),
+                                                                  settings.caregiver_password.encode()):
+        raise HTTPException(401, "wrong password")
+    cg = get_repo().caregiver(settings.caregiver_id)
+    if not cg:
+        raise HTTPException(503, "demo caregiver missing; run scripts.seed_demo")
+    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(COOKIE, _sign(PREFIX + str(cg["id"]), int(time.time()) + SESSION_SECONDS),
+                        max_age=SESSION_SECONDS, httponly=True, samesite="strict", secure=https,
+                        path="/caregiver")
+    return {"display_name": cg["display_name"]}
+
+
+@router.post("/caregiver/api/logout")
+def logout(response: Response):
+    response.delete_cookie(COOKIE, path="/caregiver")
+    return {"ok": True}
+
+
+@router.get("/caregiver/api/me")
+def me(caregiver_id: str = Depends(require_caregiver)):
+    repo = get_repo()
+    cg = repo.caregiver(caregiver_id)
+    if not cg:
+        raise HTTPException(401, "not logged in")
+    return {"display_name": cg["display_name"],
+            "seniors": [{"id": str(s["id"]), "display_name": s["display_name"]}
+                        for s in repo.caregiver_seniors(caregiver_id)]}
+
+
+# ------------------------------------------------------------------ data
+
+@router.get("/caregiver/api/seniors/{senior_id}/vitals")
+def vitals(senior_id: str, days: int = Query(7, ge=1, le=14), caregiver_id: str = Depends(require_caregiver)):
+    """Hourly summaries for the charts (pulse mean/min/max, steps, lowest SpO2) and every cuff reading."""
+    _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    repo.log_caregiver_view(caregiver_id, senior_id, "vitals")
+    t1 = time.time()
+    t0 = (t1 // H - days * 24 + 1) * H
+    s = repo.vitals(senior_id, t0, t1)
+    ms = lambda t: int(t * 1000)  # noqa: E731
+
+    def hourly(kind, *aggs):
+        ts, v = s.get(kind, (np.empty(0), np.empty(0)))
+        if not ts.size:
+            return []
+        b = ((ts - t0) // H).astype(int)
+        out = []
+        for k in np.unique(b):
+            x = v[b == k]
+            out.append([ms(t0 + k * H)] + [round(float(f(x)), 1) for f in aggs])
+        return out
+
+    bts, sysv = s.get("sys", (np.empty(0), np.empty(0)))
+    _, diav = s.get("dia", (np.empty(0), np.empty(0)))
+    n = min(sysv.size, diav.size)
+    sts, stv = s.get("steps", (np.empty(0), np.empty(0)))
+    off = utc_offset_s(t1)
+    today = (t1 + off) // 86400 * 86400 - off
+    last = lambda kind: float(s[kind][1][-1]) if kind in s and s[kind][1].size else None  # noqa: E731
+    last_ts = lambda kind: ms(s[kind][0][-1]) if kind in s and s[kind][0].size else None  # noqa: E731
+    return {
+        "from": ms(t0), "to": ms(t1),
+        "hr": hourly("hr", np.mean, np.min, np.max),
+        "steps": hourly("steps", np.sum),
+        "spo2": hourly("spo2", np.min),
+        "bp": [[ms(bts[i]), float(sysv[i]), float(diav[i])] for i in range(n)],
+        "now": {"hr": last("hr"), "hr_at": last_ts("hr"), "spo2": last("spo2"), "spo2_at": last_ts("spo2"),
+                "sys": last("sys"), "dia": last("dia"), "bp_at": last_ts("sys"),
+                "steps_today": float(stv[sts >= today].sum()) if sts.size else None},
+    }
+
+
+@router.get("/caregiver/api/seniors/{senior_id}/alerts")
+def alerts(senior_id: str, after_id: int = 0, caregiver_id: str = Depends(require_caregiver)):
+    s = _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    repo.log_caregiver_view(caregiver_id, senior_id, "vitals_alerts")
+    name = s["display_name"]
+    return [{"id": a["id"], "ts": int(a["ts"] * 1000), "class": a["class"], "title": TITLES[a["class"]],
+             "text": alert_text(a, name), "source": a["source"],
+             "score": round(a["score"], 2) if a["score"] is not None else None,
+             "values": a["values"], "status": a["status"]}
+            for a in repo.vitals_alerts(senior_id, after_id)]
+
+
+@router.post("/caregiver/api/seniors/{senior_id}/alerts/{alert_id}/seen")
+def seen(senior_id: str, alert_id: int, caregiver_id: str = Depends(require_caregiver)):
+    _senior(caregiver_id, senior_id)
+    if not get_repo().set_vitals_alert_status(senior_id, alert_id, "seen"):
+        raise HTTPException(404, "alert not found")
+    return {"ok": True}
