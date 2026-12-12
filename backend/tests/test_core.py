@@ -133,3 +133,9 @@ def test_voice_endpoint_text_mode(monkeypatch):
     assert r.status_code == 200 and r.json()["say"] == "Сега е 10 часот." and "trace" not in r.json()
     cfg = c.get("/device/config", headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"}).json()
     assert cfg["senior"]["address_as"] == "баба Веро" and len(cfg["contacts"]) == 4
+
+
+def test_emergency_survives_garbled_asr():
+    from app.safety import detect_emergency
+    assert detect_emergency("Местие га воградите.") is not None
+    assert detect_emergency("Како ми е шеќерот?") is None

@@ -20,7 +20,7 @@ class VnucheApp : Application() {
 class AppContainer(context: Context) {
     val prefs = SecurePrefs(context)
     val api = ApiClient(BuildConfig.API_BASE_URL) { prefs.deviceToken }
-    val speaker = Speaker(context)
+    val speaker = Speaker(context, serverVoice = api::tts)
 }
 
 val Context.container: AppContainer

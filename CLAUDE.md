@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/device/config`, `/pair/code`, `/pair`, `/health`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works locally with fixtures; 14 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/pair/code`, `/pair`, `/health`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 15 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Caregiver portal + doctor panel. | Not started |
 | `ml/` | ASR fine-tuning and evaluation. | Not started |
@@ -32,12 +32,26 @@ Read these before larger work:
 - LLM spike: `.venv/Scripts/python -m spike.run claude|vezilka` (GO = tool accuracy >= 90%, p50 <= 2 s).
 - Without `DATABASE_URL` it uses `FixtureRepo`: demo patient "баба Вера",
   device token `dev-token-baba-vera`, senior id `00000000-0000-0000-0000-000000000001`.
-- LLM providers in `app/llm/`: Claude (`claude-opus-5-5`, effort low, strict tools, server-side
-  fallback) and Vezilka (assumed OpenAI-compatible; endpoint still unknown).
-- DB schema: `migrations/001_init.sql` (20 tables, RLS on with no policies; `lab_values.flag` is a
-  generated column). The app Supabase project is NOT created yet and must be separate from the
-  recorder project.
-- faster-whisper is NOT installed yet (may need Python 3.12; the venv is 3.14).
+- VEZILKA gateway (OpenAI-compatible, one team key in `backend/.env` as `VEZILKA_API_KEY`):
+  `https://litellm.vezilka.ai/v1`. Models: `qwen4-2` (LLM; the slides say `qwen4-1` but the gateway
+  lists `qwen4-2`), `whisper` / `moonshine-base` / `moonshine-tiny` (`/audio/transcriptions`;
+  Moonshine rejects `language=mk`), `omnivoice` (`/audio/speech`, Macedonian TTS), `dots.mocr` and
+  `paddleocr-v8` (OCR), `gliner-ner` (personal-data detection), `qwen3-embedding-0.6b`.
+- LLM providers in `app/llm/`: Vezilka `qwen4-2` (default; spike 92–96% tool accuracy, p50 ~1 s,
+  `enable_thinking: false`) and Claude (`claude-opus-5-5`) as fallback.
+- ASR: `app/asr.py` uses the gateway `whisper` by default (`ASR_BACKEND=local` for faster-whisper).
+  TTS: `app/tts.py` + `POST /tts` (OmniVoice WAV); the phone plays it and falls back to on-device TTS.
+- Voice turn end to end (audio -> Whisper -> Qwen -> action) takes about 4 s.
+- `app/safety.py` also flags any mention of the chest or breathing as urgent, because ASR garbles
+  distressed speech.
+- DB: Supabase Postgres, the SAME project as the recorder (decided by the user), but every app table
+  lives in schema `vnuche` (REST API exposes only `public`, where the recorder's `speakers` /
+  `recordings` live). Schema `migrations/001_init.sql` (20 tables, RLS on with no policies;
+  `lab_values.flag` is a generated column) is applied. `DATABASE_URL` in `backend/.env` must be the
+  Session pooler URI (the direct `db.<ref>.supabase.co` host is IPv6-only and fails here).
+  With it set the backend uses `PgRepo`; tests always use `FixtureRepo`.
+- Seed demo data: `.venv/Scripts/python -m scripts.seed_demo` (idempotent; баба Вера, a demo doctor
+  auth user without a password, and a device row for `dev-token-baba-vera`; revoke it before real data).
 - Known gap: `/pair` has no rate limit; add one before any public deploy.
 
 ## Android

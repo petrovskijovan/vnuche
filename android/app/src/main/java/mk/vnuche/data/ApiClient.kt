@@ -56,6 +56,16 @@ class ApiClient(
             json.decodeFromString<VoiceResponse>(execute(req))
         }
 
+    /** Macedonian speech (OmniVoice via the VEZILKA gateway) as WAV bytes. */
+    suspend fun tts(text: String): ByteArray = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(TtsRequest(text)).toRequestBody("application/json".toMediaType())
+        val req = authed(Request.Builder().url("$baseUrl/tts").post(body)).build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw ApiException(r.code, "tts failed")
+            r.body.bytes()
+        }
+    }
+
     suspend fun deviceConfig(): DeviceConfig = withContext(Dispatchers.IO) {
         val req = authed(Request.Builder().url("$baseUrl/device/config").get()).build()
         json.decodeFromString<DeviceConfig>(execute(req))

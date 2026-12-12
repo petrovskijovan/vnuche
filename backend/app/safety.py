@@ -23,6 +23,11 @@ _URGENT = [
     r"лошо ми е",
     r"викни.{0,15}(брза|194|112|доктор)",
     r"(јави|повикај).{0,15}(брза помош|194|112)",
+    # ASR safety net: speech recognition garbles distressed speech ("Ме стега во градите" was
+    # heard as "Местие га воградите"). Any mention of the chest or of breathing trouble starts the
+    # cancellable family countdown rather than risk a miss.
+    r"гради(те)?\b",
+    r"(дишам|дише|воздух)",
 ]
 _CRITICAL_RE = [re.compile(p) for p in _CRITICAL]
 _URGENT_RE = [re.compile(p) for p in _URGENT]

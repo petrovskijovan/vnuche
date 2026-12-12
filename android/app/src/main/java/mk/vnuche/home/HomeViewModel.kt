@@ -269,7 +269,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun say(text: String) {
         _ui.update { it.copy(said = text, phase = Phase.SPEAKING) }
-        c.speaker.speak(text)
+        c.speaker.speak(text, useServerVoice = true)
         setPhase(Phase.IDLE)
     }
 

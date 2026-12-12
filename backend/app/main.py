@@ -7,7 +7,7 @@ Without DATABASE_URL it serves the in-memory demo patient; device token: dev-tok
 import json
 import logging
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
 from app import pipeline
@@ -61,6 +61,24 @@ def voice(
                                   device_unlocked=bool(ctx.get("device_unlocked", False)))
     result.pop("trace", None)  # the trace goes to the encrypted audit log, not to the phone
     return result
+
+
+class TtsIn(BaseModel):
+    text: str
+
+
+@app.post("/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+def tts(body: TtsIn, device: dict = Depends(require_device)):
+    """Macedonian speech (OmniVoice via the VEZILKA gateway) for text the phone is about to say."""
+    if not body.text.strip():
+        raise HTTPException(400, "empty text")
+    from app import tts as tts_mod
+    try:
+        audio = tts_mod.synthesize(body.text)
+    except Exception:
+        logging.exception("tts failed")
+        raise HTTPException(502, "tts unavailable")
+    return Response(audio, media_type="audio/wav")
 
 
 @app.get("/device/config")

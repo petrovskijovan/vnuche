@@ -19,7 +19,10 @@ class Settings:
     claude_model: str = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
     claude_effort: str = os.getenv("CLAUDE_EFFORT", "low")
 
-    asr_model: str = os.getenv("ASR_MODEL", "small")
+    asr_backend: str = os.getenv("ASR_BACKEND", "gateway")  # "gateway" (VEZILKA) or "local"
+    asr_model: str = os.getenv("ASR_MODEL", "whisper")  # gateway model: whisper, moonshine-base, moonshine-tiny
+    asr_local_model: str = os.getenv("ASR_LOCAL_MODEL", "small")  # faster-whisper name or path
+    tts_model: str = os.getenv("TTS_MODEL", "omnivoice")
     asr_device: str = os.getenv("ASR_DEVICE", "cpu")
     asr_compute_type: str = os.getenv("ASR_COMPUTE_TYPE", "int8")
 

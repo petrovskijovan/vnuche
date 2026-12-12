@@ -9,7 +9,7 @@ import json
 import logging
 import time
 
-from app import grounding
+from app import grounding, info
 from app.config import settings
 from app.llm import get_provider
 from app.llm.base import ToolCall, ToolOutcome
@@ -57,7 +57,9 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
     senior = repo.senior(senior_id) or {}
     contacts = repo.contacts(senior_id)
     nicknames = sorted({c["nickname"] + (f" ({c['label']})" if c.get("label") else "") for c in contacts})
-    ctx = {"local_time": now_local_str(), "address_as": senior.get("address_as"), "contacts": nicknames}
+    home_city = (senior.get("settings") or {}).get("city") or info.DEFAULT_CITY
+    ctx = {"local_time": now_local_str(), "address_as": senior.get("address_as"), "contacts": nicknames,
+           "city": home_city}
 
     data_results: list = []
     state = {"locked": False}
@@ -68,6 +70,11 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
             return ToolOutcome(result={"error": "unknown tool"})
         if tool.kind in ("phone", "emergency"):
             return ToolOutcome(stop=True)
+        if tool.kind == "info":  # public data: fine on the lock screen, not health-grounded
+            city = call.args.get("city") or home_city
+            res = info.weather(city, call.args.get("day")) if call.name == "get_weather" \
+                else info.news(call.args.get("topic"))
+            return ToolOutcome(result=res)
         if not device_unlocked and call.name != "confirm_medication_taken":
             state["locked"] = True
             return ToolOutcome(stop=True)

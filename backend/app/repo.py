@@ -25,7 +25,8 @@ DEMO_DEVICE_TOKEN = "dev-token-baba-vera"  # only accepted by FixtureRepo
 
 _FIX = {
     "senior": {"id": DEMO_SENIOR_ID, "display_name": "Вера Стојановска", "address_as": "баба Веро",
-               "settings": {"tts_rate": 0.85, "greeting_time": "07:00", "inactivity_hours": 24}},
+               "settings": {"tts_rate": 0.85, "greeting_time": "07:00", "inactivity_hours": 24,
+                            "city": "Битола"}},
     "contacts": [
         {"nickname": "ќерка ми", "label": "Марија", "phone": "+38970111222", "preferred_channel": "viber",
          "is_emergency": True, "emergency_order": 1},
@@ -136,7 +137,13 @@ class PgRepo:
     def __init__(self, dsn: str):
         from psycopg.rows import dict_row
         from psycopg_pool import ConnectionPool
-        self.pool = ConnectionPool(dsn, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=True)
+        def use_app_schema(conn):
+            # App tables live in schema `vnuche` (the project is shared with the voice recorder).
+            conn.execute("set search_path to vnuche, public, extensions")
+            conn.commit()
+
+        self.pool = ConnectionPool(dsn, min_size=1, max_size=5, kwargs={"row_factory": dict_row},
+                                   configure=use_app_schema, open=True)
 
     def _all(self, sql, *params):
         with self.pool.connection() as c:

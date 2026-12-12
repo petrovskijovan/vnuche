@@ -3,6 +3,7 @@
 kind:
   phone      returned to the phone as a typed action; the phone confirms and executes
   data       executed on the server; the result goes back to the LLM
+  info       public internet data (weather, news), executed on the server; allowed while locked
   emergency  ends the turn immediately; the phone runs the SOS countdown
 """
 
@@ -62,6 +63,16 @@ TOOLS: list[Tool] = [
     Tool("confirm_medication_taken", "data",
          "Record that the senior took their medicine. `medication` is the name if said, else null.",
          _obj({"medication": _OPT_STR}, ["medication"])),
+    # ---- public information from the internet (server; no health data leaves) ----
+    Tool("get_weather", "info",
+         "Weather forecast from the internet. `city` is the town the senior named, or null for their own "
+         "town. `day` is 'today', 'tomorrow' or 'week'.",
+         _obj({"city": _OPT_STR, "day": {"type": "string", "enum": ["today", "tomorrow", "week"]}},
+              ["city", "day"])),
+    Tool("get_news", "info",
+         "Latest Macedonian news headlines from the internet. `topic` narrows them (e.g. 'спорт', "
+         "'пензии', 'Битола'), or null for the top news.",
+         _obj({"topic": _OPT_STR}, ["topic"])),
     # ---- emergency ----
     Tool("emergency", "emergency",
          "The senior describes an emergency: chest pain or pressure, cannot breathe, fainting, stroke signs, "

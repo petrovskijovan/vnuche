@@ -70,3 +70,6 @@ data class PairResponse(
     @SerialName("device_id") val deviceId: String,
     @SerialName("senior_id") val seniorId: String,
 )
+
+@Serializable
+data class TtsRequest(val text: String)

@@ -1,9 +1,15 @@
--- Внуче app database (APP Supabase project, EU region). Run once in the SQL Editor.
--- The FastAPI backend connects as the postgres role and bypasses RLS.
--- RLS is enabled everywhere with NO policies yet: the browser keys can read nothing
+-- Внуче app database. Run once in the SQL Editor (or `python -m scripts.migrate`).
+-- It shares the Supabase project with the voice recorder, so everything lives in its own schema
+-- `vnuche`, not `public`: Supabase's REST API exposes only `public`, so the recorder's browser
+-- key can never reach patient data. The recorder keeps `public.speakers` / `public.recordings`.
+-- The FastAPI backend connects as the postgres role (search_path vnuche) and bypasses RLS.
+-- RLS is enabled everywhere with NO policies yet: browser keys can read nothing
 -- until the web app (task D1) adds explicit caregiver/doctor policies.
 
 create extension if not exists pgcrypto;
+create schema if not exists vnuche;
+revoke all on schema vnuche from anon, authenticated;
+set search_path to vnuche, public, extensions;
 
 -- ---------- people ----------
 
@@ -234,6 +240,6 @@ begin
     'devices','pairing_codes','contacts','medications','med_events','lab_panels','lab_values',
     'findings','therapy','doctor_notes','callback_requests','events','audit_log','caregiver_views'
   ] loop
-    execute format('alter table public.%I enable row level security', t);
+    execute format('alter table vnuche.%I enable row level security', t);
   end loop;
 end $$;

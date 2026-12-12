@@ -19,7 +19,7 @@ class VezilkaProvider:
         if not settings.vezilka_base_url or not settings.vezilka_model:
             raise RuntimeError("VEZILKA_BASE_URL and VEZILKA_MODEL must be set")
         headers = {"Authorization": f"Bearer {settings.vezilka_api_key}"} if settings.vezilka_api_key else {}
-        self.http = httpx.Client(base_url=settings.vezilka_base_url, headers=headers, timeout=20.0)
+        self.http = httpx.Client(base_url=settings.vezilka_base_url, headers=headers, timeout=30.0)
 
     def run(self, system: str, user: str, tools: list[Tool], execute: Executor) -> RunResult:
         api_tools = [
@@ -37,6 +37,8 @@ class VezilkaProvider:
                 "tool_choice": "auto",
                 "temperature": 0,
                 "max_tokens": 512,
+                # Qwen4 on the VEZILKA gateway: skip the reasoning step for faster answers.
+                "chat_template_kwargs": {"enable_thinking": False},
             })
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]
