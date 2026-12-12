@@ -22,76 +22,89 @@ def _obj(props: dict, required: list[str]) -> dict:
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
 
 
-_STR = {"type": "string"}
-_OPT_STR = {"type": ["string", "null"]}
+def _s(description: str) -> dict:
+    return {"type": "string", "description": description}
 
+
+def _opt(description: str) -> dict:
+    return {"type": ["string", "null"], "description": description}
+
+
+def _enum(values: list[str], description: str) -> dict:
+    return {"type": "string", "enum": values, "description": description}
+
+
+# Descriptions are in Macedonian (user decision): the model reads them next to a Macedonian prompt and
+# Macedonian requests. Tool and parameter names stay ASCII identifiers.
 TOOLS: list[Tool] = [
     # ---- phone actions ----
     Tool("call_contact", "phone",
-         "Call one of the senior's contacts or anyone in the phone's address book. `nickname` is how the "
-         "senior referred to the person, normalized to the base form (e.g. 'ќерка ми', 'Марко', 'синот'). "
-         "The phone matches it against names written in Cyrillic or Latin.",
-         _obj({"nickname": _STR}, ["nickname"])),
+         "Повикај контакт на постариот човек или кого било од именикот на телефонот.",
+         _obj({"nickname": _s("Како човекот го нарекол лицето, во основна форма (на пр. „ќерка ми“, „Марко“, "
+                              "„синот“). Може на кирилица или латиница; телефонот го наоѓа во двете.")},
+              ["nickname"])),
     Tool("call_back", "phone",
-         "Call back a recent call from the phone's call log: 'кој ме барал', 'врати повик', "
-         "'јави се на последниот'. `which` is 'missed' for the last missed call, 'incoming' for the last "
-         "call received, or 'last' for the last call of any kind.",
-         _obj({"which": {"type": "string", "enum": ["missed", "incoming", "last"]}}, ["which"])),
+         "Врати повик од скорешните повици: „кој ме барал“, „врати повик“, „јави се на последниот“.",
+         _obj({"which": _enum(["missed", "incoming", "last"],
+                              "„missed“ за последниот пропуштен повик, „incoming“ за последниот примен повик, "
+                              "„last“ за последниот повик од кој било вид.")}, ["which"])),
     Tool("send_sms", "phone",
-         "Send a short text message (SMS) to a contact or anyone in the phone's address book. `message` is "
-         "the senior's words as a short message in the first person. The phone reads it back and sends "
-         "only after a spoken 'да'.",
-         _obj({"nickname": _STR, "message": _STR}, ["nickname", "message"])),
+         "Испрати кратка порака (SMS) до контакт или до кого било од именикот. Телефонот ја чита пораката "
+         "и ја праќа само по изговорено „да“.",
+         _obj({"nickname": _s("Името на лицето како што го кажал човекот."),
+               "message": _s("Пораката со зборовите на човекот, кратко и во прво лице.")},
+              ["nickname", "message"])),
     Tool("read_messages", "phone",
-         "Read the newest received messages (SMS, Viber, WhatsApp) aloud. "
-         "`from_nickname` filters by sender, or null for all.",
-         _obj({"from_nickname": _OPT_STR}, ["from_nickname"])),
+         "Прочитај ги на глас најновите примени пораки (SMS, Viber, WhatsApp).",
+         _obj({"from_nickname": _opt("Од кого, или null за сите.")}, ["from_nickname"])),
     Tool("set_reminder", "phone",
-         "Create a spoken reminder. `when` is an ISO 8601 local date-time computed from the current time "
-         "given in the context.",
-         _obj({"text": _STR, "when": _STR}, ["text", "when"])),
+         "Направи гласовен потсетник.",
+         _obj({"text": _s("Што да се каже во потсетникот."),
+               "when": _s("Локален датум и час во ISO 8601, пресметан од сегашното време во контекстот.")},
+              ["text", "when"])),
     # ---- health data (server) ----
     Tool("get_lab_results", "data",
-         "Get the senior's published lab results (blood tests etc.) with values, reference ranges, "
-         "range flags, the doctor's status and note. `test` narrows to one test, in the senior's own words "
-         "or the report's ('шеќер', 'холестерол', 'бубрези', 'штитна', 'HbA1c'), or null for all. "
-         "With `test` it also returns what the test is (`what_it_is`) and the doctor's sentences about it.",
-         _obj({"test": _OPT_STR}, ["test"])),
+         "Најновите објавени лабораториски резултати (крв, урина...): вредности, референтни граници, "
+         "ознака дали се во граници, статус и забелешка од лекарот. Враќа само најновата анализа; за една "
+         "анализа нејзината најнова вредност, што е (`what_it_is`) и реченици од лекарот за неа.",
+         _obj({"test": _opt("Една анализа со зборовите на човекот или од наодот („шеќер“, „холестерол“, "
+                            "„бубрези“, „штитна“, „HbA1c“), или null за сите од најновата анализа.")},
+              ["test"])),
     Tool("get_vitals", "data",
-         "Get the latest blood pressure, pulse and blood oxygen measured by the watch and the "
-         "blood-pressure cuff, with 7-day averages. Use for 'колку ми е притисокот', 'пулсот', 'кислородот'.",
+         "Последниот крвен притисок, пулс и кислород во крвта од часовникот и апаратот за притисок, со "
+         "просеци за 7 дена. За „колку ми е притисокот“, „пулсот“, „кислородот“.",
          _obj({}, [])),
     Tool("get_latest_findings", "data",
-         "Get published specialist findings (ultrasound, X-ray, ECG...) with the doctor's status and note.",
-         _obj({"kind": _OPT_STR}, ["kind"])),
+         "Објавени наоди од специјалисти (ехо, рендген, ЕКГ...) со статус и забелешка од лекарот.",
+         _obj({"kind": _opt("Вид на наод („ехо“, „рендген“), или null за сите.")}, ["kind"])),
     Tool("get_therapy", "data",
-         "Get the published therapy: which medicines, dose and when to take them.",
+         "Објавената терапија: кои лекови, доза и кога се пијат.",
          _obj({}, [])),
     Tool("get_doctor_notes", "data",
-         "Get the doctor's published general notes and upcoming control dates.",
+         "Објавени општи забелешки од лекарот и датуми на контроли.",
          _obj({}, [])),
     Tool("request_doctor_callback", "data",
-         "Ask the doctor's office to call the senior back. Use when the senior wants to talk to the doctor, "
-         "or after refusing a diagnosis or therapy-change question and the senior accepts the offer.",
-         _obj({"reason": _STR}, ["reason"])),
+         "Побарај од ординацијата да го повика човекот. Кога сака да зборува со лекарот, или откако одбил "
+         "прашање за дијагноза или промена на терапија, а човекот ја прифатил понудата.",
+         _obj({"reason": _s("Зошто, кратко, со зборовите на човекот.")}, ["reason"])),
     Tool("confirm_medication_taken", "data",
-         "Record that the senior took their medicine. `medication` is the name if said, else null.",
-         _obj({"medication": _OPT_STR}, ["medication"])),
+         "Запиши дека човекот го испил лекот.",
+         _obj({"medication": _opt("Името на лекот ако е кажано, инаку null.")}, ["medication"])),
     # ---- public information from the internet (server; no health data leaves) ----
     Tool("get_weather", "info",
-         "Weather forecast from the internet. `city` is the town the senior named, or null for their own "
-         "town. `day` is 'today', 'tomorrow' or 'week'.",
-         _obj({"city": _OPT_STR, "day": {"type": "string", "enum": ["today", "tomorrow", "week"]}},
+         "Временска прогноза од интернет.",
+         _obj({"city": _opt("Местото што го кажал човекот, или null за неговото место."),
+               "day": _enum(["today", "tomorrow", "week"], "„today“ денес, „tomorrow“ утре, „week“ цела недела.")},
               ["city", "day"])),
     Tool("get_news", "info",
-         "Latest Macedonian news headlines from the internet. `topic` narrows them (e.g. 'спорт', "
-         "'пензии', 'Битола'), or null for the top news.",
-         _obj({"topic": _OPT_STR}, ["topic"])),
+         "Најнови македонски вести од интернет.",
+         _obj({"topic": _opt("Тема („спорт“, „пензии“, „Битола“), или null за главните вести.")}, ["topic"])),
     # ---- emergency ----
     Tool("emergency", "emergency",
-         "The senior describes an emergency: chest pain or pressure, cannot breathe, fainting, stroke signs, "
-         "a fall with injury, or asks for help urgently. Call this immediately, before anything else.",
-         _obj({"reason": _STR, "severity": {"type": "string", "enum": ["urgent", "critical"]}},
+         "Итна состојба: болка или стегање во градите, не може да дише, губење свест, знаци на мозочен удар, "
+         "пад со повреда или итно бара помош. Повикај веднаш, пред сè друго.",
+         _obj({"reason": _s("Што кажал човекот."),
+               "severity": _enum(["urgent", "critical"], "„critical“ за живото-загрозувачко, инаку „urgent“.")},
               ["reason", "severity"])),
 ]
 

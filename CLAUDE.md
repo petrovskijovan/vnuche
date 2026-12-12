@@ -19,7 +19,7 @@ Read these before larger work:
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 62 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 64 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Caregiver portal. (The doctor panel lives in the backend at `/doctor`.) | Not started |
 | `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
@@ -81,10 +81,13 @@ Read these before larger work:
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.
 - Homepage `/` (`app/static/home.html`): guides judges to `/download`, `/doctor`, `/caregiver`, `/docs`.
+- Tool and parameter descriptions in `app/tools.py` are Macedonian (user decision); names stay ASCII.
+  After changing them, rerun the spike (2026-12-12: 96.3% tool accuracy, p50 1.5 s, GO).
 - Medical words (`app/medterms.py`): everyday words and report names/abbreviations (шеќер = Глукоза = GLU,
   лош холестерол = LDL, бубрези = креатинин, штитна = TSH, ...). `app/healthdata.py` uses them for
-  `get_lab_results(test)` (matching values, `what_it_is`, the doctor's sentences that mention it; an
-  unknown or general name returns everything, never an empty list) and `get_vitals` (latest blood
+  `get_lab_results(test)`: newest results only (user decision): the newest panel, or for one test the
+  newest panel that has it, with `what_it_is` and the doctor's sentences about it; an unknown or general
+  name returns the whole newest panel, never an empty list and `get_vitals` (latest blood
   pressure, pulse, oxygen + 7-day averages). Grounding accepts the everyday words; ASR gets them as hints.
 - `/pair` is rate limited in memory (5/min per client, 30/min total); fine for one instance only.
 - Deploy: Render Blueprint `render.yaml` (repo root) builds `backend/Dockerfile` in Frankfurt on the
