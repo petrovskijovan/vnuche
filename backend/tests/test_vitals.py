@@ -140,3 +140,13 @@ def test_reset_only_in_demo(client):
     repo.add_vitals(DEMO_SENIOR_ID, [(time.time() - 60, "hr", 70.0)], "simulator")
     assert c.delete("/device/vitals", headers=AUTH).json() == {"ok": True}
     assert repo.vitals(DEMO_SENIOR_ID, 0, time.time()) == {}
+
+
+def test_caregiver_health_and_documents(client):
+    c, _ = client
+    sid = "00000000-0000-0000-0000-000000000001"
+    h = c.get(f"/caregiver/api/seniors/{sid}/health").json()
+    assert h["lab_panels"][0]["values"] and h["findings"] and h["notes"]
+    assert {m["name"] for m in h["medications"]} == {"Амлодипин", "Метформин"}
+    assert c.get(f"/caregiver/api/seniors/{sid}/documents").json() == []  # PDFs need Postgres
+    assert c.get("/caregiver/api/seniors/someone-else/health").status_code == 404

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="mk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Внуче + Здравје на глас</title>
+<style>
+  :root {
+    --bg: #FBF8F3; --bg-low: #F2ECE2; --ink: #17201C; --muted: #5B6560; --card: #fff;
+    --green: #13734F; --green-deep: #0B4A35; --green-light: #2FA374; --green-tint: #E3F2EA;
+    --line: #E6DFD3; --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.25rem 3rem; }
+  header { display: flex; gap: 1rem; align-items: center; margin-bottom: .5rem; }
+  .logo { width: 56px; height: 56px; border-radius: 16px; flex: none; display: grid; place-items: center;
+          background: linear-gradient(135deg, var(--green), var(--green-light)); color: #fff; font-size: 28px; font-weight: 700; }
+  h1 { font-size: 2rem; line-height: 1.15; margin: 0; }
+  .lead { font-size: 1.15rem; color: var(--muted); max-width: 44rem; margin: .75rem 0 2rem; }
+  .en { display: block; font-size: .92rem; color: var(--muted); margin-top: .15rem; }
+  .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr)); }
+  a.card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line);
+           border-radius: var(--radius); padding: 1.35rem 1.35rem 1.2rem; color: inherit; text-decoration: none;
+           transition: border-color .15s, box-shadow .15s, transform .15s; }
+  a.card:hover, a.card:focus-visible { border-color: var(--green-light); box-shadow: 0 6px 20px rgba(11,74,53,.10); transform: translateY(-2px); outline: none; }
+  a.card.primary { background: var(--green-deep); border-color: var(--green-deep); color: #fff; }
+  a.card.primary .en, a.card.primary p { color: #CFE6DA; }
+  .step { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--green); }
+  a.card.primary .step { color: #9FD9BC; }
+  h2 { font-size: 1.35rem; margin: .35rem 0 .1rem; }
+  .card p { margin: .6rem 0 1rem; color: var(--muted); flex: 1; }
+  .go { font-weight: 600; color: var(--green); }
+  a.card.primary .go { color: #fff; }
+  section { margin-top: 2.5rem; }
+  h3 { font-size: 1.15rem; margin: 0 0 .75rem; }
+  ul.try { margin: 0; padding-left: 1.2rem; }
+  ul.try li { margin: .35rem 0; }
+  .note { background: var(--green-tint); border-radius: 12px; padding: .9rem 1.1rem; font-size: .95rem; margin-top: 2rem; }
+  code { background: var(--bg-low); padding: .1rem .35rem; border-radius: 6px; font-size: .92em; }
+  footer { margin-top: 2.5rem; font-size: .9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true">В</div>
+    <div>
+      <h1>Внуче + Здравје на глас</h1>
+      <span class="en">Voice-first Android launcher and health assistant for elderly Macedonians</span>
+    </div>
+  </header>
+  <p class="lead">Телефон со едно големо копче: „притисни и зборувај“. Ги повикува блиските, потсетува за лекови,
+    ги чита на глас резултатите и белешките од докторот, а на „ме боли во градите“ вклучува SOS.
+    Докторот објавува терапија и наоди, семејството ги гледа виталните знаци и алармите.</p>
+
+  <div class="grid">
+    <a class="card primary" href="/download">
+      <span class="step">1 · Телефон / Phone</span>
+      <h2>Преземи ја апликацијата</h2>
+      <span class="en">Download the Android APK</span>
+      <p>Демо-верзија за Android 10+ со измислена пациентка, баба Вера. Никогаш не бира 194.</p>
+      <span class="go">Преземи APK →</span>
+    </a>
+    <a class="card" href="/doctor">
+      <span class="step">2 · Доктор / Doctor</span>
+      <h2>Панел за доктор</h2>
+      <span class="en">Doctor panel</span>
+      <p>Додајте лек или прикачете лабораториски наод (OCR го пополнува формуларот), па „Објави“.
+        Телефонот ја добива новата терапија за неколку минути.</p>
+      <span class="go">Отвори панел →</span>
+    </a>
+    <a class="card" href="/caregiver">
+      <span class="step">3 · Семејство / Caregiver</span>
+      <h2>Страница за семејство</h2>
+      <span class="en">Caregiver page</span>
+      <p>Виталните знаци на баба Вера за 7 дена, алармите со вредности и објавените резултати од докторот.</p>
+      <span class="go">Отвори страница →</span>
+    </a>
+  </div>
+
+  <section>
+    <h3>Што да пробате на телефонот / What to try on the phone</h3>
+    <ul class="try">
+      <li>„Кажи ми ги резултатите од крвта“: ги чита наодите на глас (само кога телефонот е отклучен).</li>
+      <li>„Кој лек го пијам навечер?“: ја кажува терапијата од докторот.</li>
+      <li>„Јави се на Марија“: го повикува контактот.</li>
+      <li>„Ме боли во градите“: SOS со одбројување (демо-верзијата не бира 194).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h3>Без телефон / Without a phone</h3>
+    <p>Гласовниот асистент може да се проба и преку <a href="/docs">API-документацијата</a>:
+      <b>Authorize</b> со <code>dev-token-baba-vera</code>, потоа <code>POST /voice</code> со реченица во
+      <code>text</code> и <code>{"device_unlocked": true}</code> во <code>context</code>.</p>
+  </section>
+
+  <p class="note">Серверот е на бесплатен план и заспива по 15 минути. Првото отворање може да трае до една минута.
+    Сите податоци се измислени (демо).</p>
+
+  <footer>Тим Big MicheAI · Vezilka AI хакатон 2026 · модели: qwen4-2, whisper, omnivoice, dots.mocr (VEZILKA)</footer>
+</main>
+</body>
+</html>

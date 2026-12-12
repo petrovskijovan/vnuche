@@ -67,10 +67,13 @@ Read these before larger work:
   (`app/vitals/model.joblib`, from `ml/sensors/train.py`; scikit-learn is pinned because the model is a
   pickle). Alerts land in `vitals_alerts` and as `events` kind `vitals_alert`. Caregiver page `/caregiver`
   opens WITHOUT login as the demo caregiver `CAREGIVER_ID` (team decision; anyone with the URL sees
-  her vitals), works on fixtures too.
+  her vitals), works on fixtures too. It also shows an overview, the doctor's published results
+  (`/caregiver/api/seniors/{id}/health`; in-person-only results without values) and published PDFs
+  (last 7 days open, older folded). The doctor can delete any uploaded PDF, published or not.
   Demo: `backend/.venv/Scripts/python ml/sensors/replay.py --scenario hypertension` (also hypotension,
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.
+- Homepage `/` (`app/static/home.html`): guides judges to `/download`, `/doctor`, `/caregiver`, `/docs`.
 - `/pair` is rate limited in memory (5/min per client, 30/min total); fine for one instance only.
 - Deploy: Render Blueprint `render.yaml` (repo root) builds `backend/Dockerfile` in Frankfurt on the
   free plan; auto-deploys on push to `main`. Secrets (`VEZILKA_API_KEY`, `DATABASE_URL`,
@@ -93,10 +96,19 @@ Read these before larger work:
   Red is reserved for SOS. Large text, high contrast: users are elderly.
 - Voice: OmniVoice only (`voice/Speaker.kt`), no on-device TextToSpeech. Phrases are cached on disk
   by text; countdown/offline lines are prefetched after config load. The gateway accepts only
-  `voice: ""` (every named voice returns 500).
+  `voice: ""` (every named voice returns 500). The voice comes from OmniVoice voice design: the backend always sends
+  `instructions: "male, low pitch"` (`TTS_VOICE`); without it every phrase gets a random speaker.
+  The gateway ignores `ref_audio`/`language`. Changing `TTS_VOICE` means bumping `VOICE_VERSION` in
+  `Speaker.kt` so phones drop cached phrases.
 - Phone contacts (`data/PhoneContacts.kt`, READ_CONTACTS + READ_CALL_LOG): address book ranked by
   call log (90 days, 14-day half-life). Shown as "Често" tiles and used when a spoken name matches no
-  family contact. Never leaves the phone.
+  family contact. Numbers never leave the phone; only the names of the shown "Често" tiles go with
+  each `/voice` turn (`context.phone_contacts`, max 20) as ASR hints and LLM contacts, never stored.
+- New-therapy notifications (`therapy/`, no FCM, user decision): `TherapyCheckWorker` loads
+  `/device/config` every 5 min, also with the app closed (self-chaining one-time WorkManager jobs,
+  because periodic work has a 15-min floor; Doze can defer runs). It re-arms dose reminders and posts
+  "Нова терапија од лекарот" for medicines not in `TherapyStore`'s seen set (key name|dose|times; the
+  first run only seeds). Names hidden on the lock screen. Started in `VnucheApp.onCreate`.
 - Demo APK: `./gradlew assembleDemo -PvnucheDemoApiUrl=https://...` (demo token, never dials 194).
 
 ## Rules

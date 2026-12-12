@@ -328,6 +328,12 @@ def delete_draft(senior_id: str, kind: str, record_id: str, doctor_id: str = Dep
     table = _TABLES.get(kind)
     if not table:
         raise HTTPException(404, "unknown record type")
+    if kind == "documents":  # an uploaded file can be removed even after publishing (wrong upload)
+        row = _q("delete from documents where id = %s and senior_id = %s returning id",
+                 record_id, senior_id, one=True)
+        if not row:
+            raise HTTPException(404, "document not found")
+        return {"ok": True}
     row = _q(f"delete from {table} where id = %s and senior_id = %s and published_at is null returning id",
              record_id, senior_id, one=True)
     if not row:

@@ -135,6 +135,28 @@ def test_voice_endpoint_text_mode(monkeypatch):
     assert cfg["senior"]["address_as"] == "баба Веро" and len(cfg["contacts"]) == 4
 
 
+def test_voice_passes_on_screen_phone_contacts_to_llm(monkeypatch):
+    import app.repo as repo_mod
+    from app.main import app
+    monkeypatch.setattr(repo_mod, "_repo", FixtureRepo())
+    seen = {}
+
+    class Capture(FakeProvider):
+        def run(self, system, user, tools, execute):
+            seen["user"] = user
+            return super().run(system, user, tools, execute)
+
+    monkeypatch.setattr(pipeline, "get_provider",
+                        lambda name=None: Capture([("call_contact", {"nickname": "Петар Комшија"})]))
+    ctx = '{"device_unlocked": true, "phone_contacts": ["Петар Комшија", "  ", 5, "Петар Комшија"]}'
+    r = TestClient(app).post("/voice", headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"},
+                             data={"text": "Јави му се на Петар", "context": ctx})
+    assert r.status_code == 200
+    assert r.json()["action"]["args"]["nickname"] == "Петар Комшија"
+    contacts_line = next(l for l in seen["user"].splitlines() if l.startswith("Контакти:"))
+    assert contacts_line.count("Петар Комшија") == 1 and "ќерка ми" in contacts_line
+
+
 def test_emergency_survives_garbled_asr():
     from app.safety import detect_emergency
     assert detect_emergency("Местие га воградите.") is not None
@@ -179,3 +201,12 @@ def test_doctor_auto_login_stops_after_logout(monkeypatch):
     c.post("/doctor/api/logout")
     c.get("/doctor")
     assert not c.cookies.get(doctor.COOKIE)                               # stays logged out
+
+
+def test_homepage_links_demo_pages():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    r = TestClient(app).get("/")
+    assert r.status_code == 200
+    for href in ('href="/download"', 'href="/doctor"', 'href="/caregiver"'):
+        assert href in r.text

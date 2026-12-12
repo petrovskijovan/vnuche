@@ -4,6 +4,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -43,10 +47,23 @@ class ApiClient(
         }
 
     /** One voice turn. Send [wav] (16 kHz mono PCM16 WAV) or, for testing, [text]. */
-    suspend fun voice(wav: ByteArray?, text: String?, deviceUnlocked: Boolean): VoiceResponse =
+    /**
+     * [phoneContacts]: display names of the address-book tiles shown on screen ("Често"), so ASR and
+     * the LLM know them. Names only, never numbers; the backend uses them for this turn and stores nothing.
+     */
+    suspend fun voice(
+        wav: ByteArray?,
+        text: String?,
+        deviceUnlocked: Boolean,
+        phoneContacts: List<String> = emptyList(),
+    ): VoiceResponse =
         withContext(Dispatchers.IO) {
+            val context = buildJsonObject {
+                put("device_unlocked", deviceUnlocked)
+                putJsonArray("phone_contacts") { phoneContacts.forEach { add(it) } }
+            }
             val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart("context", """{"device_unlocked": $deviceUnlocked}""")
+                .addFormDataPart("context", context.toString())
             if (wav != null) {
                 form.addFormDataPart("audio", "turn.wav", wav.toRequestBody("audio/wav".toMediaType()))
             } else {

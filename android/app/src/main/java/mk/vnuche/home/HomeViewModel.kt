@@ -265,7 +265,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
             setPhase(Phase.THINKING)
             val resp = try {
-                c.api.voice(wav, null, deviceUnlocked())
+                c.api.voice(wav, null, deviceUnlocked(), _ui.value.frequent.map { it.displayName })
             } catch (e: Exception) {
                 say("Немам врска со интернет. Притиснете ја сликата за да се јавите.")
                 return@launch

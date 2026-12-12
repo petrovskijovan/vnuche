@@ -190,3 +190,56 @@ def seen(senior_id: str, alert_id: int, caregiver_id: str = Depends(require_care
     if not get_repo().set_vitals_alert_status(senior_id, alert_id, "seen"):
         raise HTTPException(404, "alert not found")
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ documents (published PDFs)
+
+@router.get("/caregiver/api/seniors/{senior_id}/documents")
+def documents(senior_id: str, caregiver_id: str = Depends(require_caregiver)):
+    """Published PDFs from the doctor, newest first. The page shows the last 7 days and folds older ones."""
+    _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    repo.log_caregiver_view(caregiver_id, senior_id, "documents")
+    return [{"id": str(d["id"]), "file_name": d["file_name"], "size_bytes": d["size_bytes"],
+             "published_at": int(d["published_at"].timestamp() * 1000),
+             "result_title": d["result_title"], "result_kind": d["result_kind"]}
+            for d in repo.published_documents(senior_id)]
+
+
+@router.get("/caregiver/api/seniors/{senior_id}/documents/{document_id}/file")
+def document_file(senior_id: str, document_id: str, caregiver_id: str = Depends(require_caregiver)):
+    _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    row = repo.document_file(senior_id, document_id)
+    if not row:
+        raise HTTPException(404, "document not found")
+    repo.log_caregiver_view(caregiver_id, senior_id, "document")
+    ascii_name = row["file_name"].encode("ascii", "replace").decode().replace('"', "")
+    return Response(bytes(row["content"]), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{ascii_name}"',
+                             "X-Content-Type-Options": "nosniff"})
+
+
+# ------------------------------------------------------------------ health results (published only)
+
+CAREGIVER_IN_PERSON_MSG = "Резултатот е готов. Лекарот сака лично да го соопшти."
+
+
+@router.get("/caregiver/api/seniors/{senior_id}/health")
+def health(senior_id: str, caregiver_id: str = Depends(require_caregiver)):
+    """What the doctor published, the same records the assistant reads aloud: latest lab panels,
+    findings, current therapy with reminder times, and doctor notes. `in_person_only` records come
+    without values (the repo strips them), so the family never learns a result before the patient."""
+    _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    repo.log_caregiver_view(caregiver_id, senior_id, "health")
+    fix = lambda items: [i | {"message": CAREGIVER_IN_PERSON_MSG} if i.get("in_person_only") else i  # noqa: E731
+                         for i in items]
+    return {
+        "lab_panels": fix(repo.lab_results(senior_id)["panels"]),
+        "findings": fix(repo.findings(senior_id)["findings"]),
+        "therapy": repo.therapy(senior_id)["therapy"],
+        "medications": [{"name": m["name"], "dose": m["dose"], "purpose": m.get("purpose"), "times": m["times"]}
+                        for m in repo.medications(senior_id)],
+        "notes": repo.doctor_notes(senior_id)["notes"],
+    }

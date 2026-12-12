@@ -1,10 +1,13 @@
 """Text-to-speech through the VEZILKA gateway (`/audio/speech`, OmniVoice, Macedonian).
 
-Many Android phones have no Macedonian voice, so the phone plays this WAV and falls back to its
-own TextToSpeech only if the request fails. A small in-memory cache keeps repeated phrases
-("Ве слушам", greetings, not-understood) instant.
+Many Android phones have no Macedonian voice, so the phone plays this WAV (it has no on-device
+fallback). Every phrase uses one fixed designed voice (`settings.tts_voice`, sent as
+`instructions`): with an empty voice the gateway picks a new speaker per phrase, so the app would
+switch between men and women. The gateway ignores `voice` names, `ref_audio` and `language`.
+A small in-memory cache keeps repeated phrases ("Ве слушам", greetings, not-understood) instant.
 """
 
+import time
 from collections import OrderedDict
 
 import httpx
@@ -14,6 +17,7 @@ from app.config import settings
 MAX_CHARS = 600
 _cache: "OrderedDict[str, bytes]" = OrderedDict()
 _CACHE_SIZE = 64
+_BUSY_RETRIES = 3
 _http: httpx.Client | None = None
 
 
@@ -33,9 +37,16 @@ def synthesize(text: str) -> bytes:
     if text in _cache:
         _cache.move_to_end(text)
         return _cache[text]
-    r = _gateway().post("/audio/speech", json={
+    body = {
         "model": settings.tts_model, "voice": "", "input": text, "response_format": "wav",
-    })
+        "instructions": settings.tts_voice,
+    }
+    for attempt in range(_BUSY_RETRIES + 1):
+        r = _gateway().post("/audio/speech", json=body)
+        # The gateway serves one request per key and model at a time; wait briefly when busy.
+        if r.status_code != 429 or attempt == _BUSY_RETRIES:
+            break
+        time.sleep(0.5 * (attempt + 1))
     r.raise_for_status()
     audio = r.content
     _cache[text] = audio

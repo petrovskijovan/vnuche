@@ -193,6 +193,12 @@ class FixtureRepo:
     def log_caregiver_view(self, caregiver_id, senior_id, resource):
         pass
 
+    def published_documents(self, senior_id):
+        return []  # PDFs live only in Postgres (doctor panel)
+
+    def document_file(self, senior_id, document_id):
+        return None
+
 
 # ---------------------------------------------------------------- postgres
 
@@ -395,6 +401,21 @@ class PgRepo:
     def log_caregiver_view(self, caregiver_id, senior_id, resource):
         self._exec("insert into caregiver_views (caregiver_id, senior_id, resource) values (%s, %s, %s)",
                    caregiver_id, senior_id, resource)
+
+    def published_documents(self, senior_id):
+        """Published PDFs (no content), newest first, with the result they belong to."""
+        return self._all(
+            "select d.id, d.file_name, d.size_bytes, d.published_at, d.created_at, "
+            "coalesce(lp.title, f.kind) as result_title, "
+            "case when d.lab_panel_id is not null then 'lab' when d.finding_id is not null then 'finding' end as result_kind "
+            "from documents d left join lab_panels lp on lp.id = d.lab_panel_id "
+            "left join findings f on f.id = d.finding_id "
+            "where d.senior_id = %s and d.published_at is not null order by d.published_at desc", senior_id)
+
+    def document_file(self, senior_id, document_id):
+        """A published PDF, or None."""
+        return self._one("select file_name, content from documents where id = %s and senior_id = %s "
+                         "and published_at is not null", document_id, senior_id)
 
 
 _repo = None

@@ -11,6 +11,7 @@ publishes results from a web panel. A caregiver sees vital-sign alerts on a web 
 
 | What | Where | Login |
 |---|---|---|
+| Homepage for judges (links to all below) | https://vnuche-api.onrender.com | none |
 | Demo APK (Android) | https://vnuche-api.onrender.com/download | none; the demo build uses the demo patient and never dials 194 |
 | Doctor panel | https://vnuche-api.onrender.com/doctor | auto-login as the demo doctor (`DOCTOR_AUTO_LOGIN=1`) |
 | Caregiver page (vitals, alerts) | https://vnuche-api.onrender.com/caregiver | none (demo caregiver) |
@@ -138,6 +139,7 @@ In progress (uncommitted):
 
 ## Privacy
 
-Medical data. No raw audio stored. Health tools are refused while the phone is locked. Phone contacts
-never leave the device. The demo deployment holds fake data only; turn off `DOCTOR_AUTO_LOGIN` and
+Medical data. No raw audio stored. Health tools are refused while the phone is locked. Phone numbers
+from the address book never leave the device; only the names on the "Често" tiles go with a voice
+turn, and the backend does not store them. The demo deployment holds fake data only; turn off `DOCTOR_AUTO_LOGIN` and
 protect `/caregiver` before any real patient data.

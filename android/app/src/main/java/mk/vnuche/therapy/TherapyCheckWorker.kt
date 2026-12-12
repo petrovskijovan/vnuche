@@ -1,0 +1,65 @@
+package mk.vnuche.therapy
+
+import android.content.Context
+import android.util.Log
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import mk.vnuche.container
+import mk.vnuche.data.ApiException
+import mk.vnuche.reminders.ReminderScheduler
+import java.util.concurrent.TimeUnit
+
+/**
+ * Checks the backend for therapy the doctor added, also while the app is closed.
+ *
+ * Every [INTERVAL_MINUTES] it loads /device/config, re-arms the dose reminders with the fresh list
+ * and, when a medicine appears that the phone has not seen before, posts "Нова терапија од лекарот".
+ *
+ * PeriodicWorkRequest cannot run more often than every 15 minutes, so each run enqueues the next
+ * one-time run (APPEND_OR_REPLACE on one unique name: the chain survives a failed run). Doze can
+ * still defer a run to the next maintenance window. WorkManager keeps the chain across reboots.
+ */
+class TherapyCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        try {
+            check(applicationContext)
+        } catch (e: ApiException) {
+            Log.w(TAG, "therapy check failed: ${e.code}")
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "therapy check offline: ${e.message}")
+        } finally {
+            enqueue(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE, delayMinutes = INTERVAL_MINUTES)
+        }
+        return Result.success()
+    }
+
+    private suspend fun check(context: Context) {
+        val meds = context.container.api.deviceConfig().medications
+        ReminderScheduler.reschedule(context, meds)
+        val added = TherapyStore.takeNew(context, meds)
+        if (added.isNotEmpty()) TherapyNotifications.show(context, added)
+    }
+
+    companion object {
+        private const val TAG = "TherapyCheck"
+        private const val WORK_NAME = "therapy-check"
+        const val INTERVAL_MINUTES = 5L
+
+        /** Starts the 5-minute chain unless one is already pending. Safe to call on every app start. */
+        fun start(context: Context) = enqueue(context, ExistingWorkPolicy.KEEP, delayMinutes = 0)
+
+        private fun enqueue(context: Context, policy: ExistingWorkPolicy, delayMinutes: Long) {
+            val request = OneTimeWorkRequestBuilder<TherapyCheckWorker>()
+                .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
+        }
+    }
+}

@@ -138,6 +138,56 @@
   table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   table.data th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: #fff; }
   .tbl { max-height: 320px; overflow: auto; margin-top: 6px; }
+  .docs-card, .health-card { margin-top: 16px; }
+  /* overview */
+  .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  @media (max-width: 800px) { .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ov { display: block; text-align: left; font: inherit; color: inherit; cursor: pointer; background: #fff;
+        border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; border-left: 5px solid var(--green-light); }
+  .ov:hover { background: var(--bg-low); }
+  .ov:focus-visible { outline: 2px solid var(--green-light); outline-offset: 2px; }
+  .ov.warn { border-left-color: var(--amber-mark); }
+  .ov.serious { border-left-color: var(--red); }
+  .ov .lbl { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .ov .big { font-size: 19px; font-weight: 700; margin-top: 4px; }
+  .ov .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .subhead { margin: 20px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .subhead + .tiles { margin-top: 10px; }
+  .docnote { margin-top: 14px; padding: 12px 14px; background: var(--green-tint); border-radius: 12px; }
+  .docnote b { display: block; font-size: 13px; color: var(--green-deep); }
+  /* health results */
+  .hsec { margin-top: 18px; }
+  .hsec:first-of-type { margin-top: 0; }
+  .hsec > h3 { margin: 0 0 8px; font-size: 17px; }
+  .res { background: var(--bg-low); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .res .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .res .top b { font-size: 16px; }
+  .res .top .when { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .res p { margin: 6px 0 0; }
+  .st { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 99px; }
+  .st.ok { background: var(--green-tint); color: var(--green-deep); }
+  .st.control { background: var(--amber-tint); color: #8A5A00; }
+  .st.call { background: var(--red-tint); color: var(--red); }
+  table.vals { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  table.vals td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  table.vals tr:last-child td { border-bottom: 0; }
+  table.vals td.v { font-weight: 600; white-space: nowrap; }
+  table.vals tr.out td.v { color: var(--amber); }
+  table.vals td.r { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .med { display: flex; gap: 12px; align-items: baseline; padding: 8px 2px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .med:last-child { border-bottom: 0; }
+  .med b { font-size: 16px; }
+  .med .times { margin-left: auto; font-weight: 600; color: var(--green-deep); font-variant-numeric: tabular-nums; }
+  .docs-card { margin-top: 16px; }
+  .doc { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .doc:last-child { border-bottom: 0; }
+  .doc .ico { width: 34px; height: 40px; border-radius: 6px; background: var(--green-tint); color: var(--green-deep);
+              font-size: 11px; font-weight: 800; display: grid; place-items: center; flex: none; }
+  .doc .body { flex: 1; min-width: 0; }
+  .doc a { color: var(--green); font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc .sub { font-size: 13px; color: var(--muted); }
+  .docs-older { margin-top: 6px; }
+  .docs-older > .doc:first-of-type { margin-top: 6px; }
   details summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; margin-top: 8px; width: max-content; }
 </style>
 </head>
@@ -167,16 +217,27 @@
         <div class="avatar" id="avatar" aria-hidden="true"></div>
         <div>
           <h2 id="pname"></h2>
-          <div class="muted">Паметен часовник и апарат за притисок</div>
+          <div class="muted">Резултати од лекарот · паметен часовник и апарат за притисок</div>
         </div>
         <div class="spacer"></div>
         <div class="seg" id="range" role="group" aria-label="Период">
           <button data-d="1">24 часа</button><button data-d="3">3 дена</button><button data-d="7" class="on">7 дена</button><button data-d="14">14 дена</button>
         </div>
       </div>
+      <div class="overview" id="overview" aria-label="Преглед"></div>
+      <div class="docnote" id="docnote" hidden></div>
+      <h3 class="subhead">Сензори · сега</h3>
       <div class="tiles" id="tiles"></div>
     </section>
     <div class="charts" id="charts"></div>
+    <section class="card health-card" id="health" aria-label="Резултати од лекарот">
+      <h2>Резултати од лекарот</h2>
+      <div id="healthBody"><div class="empty">Се вчитува…</div></div>
+    </section>
+    <section class="card docs-card" id="docsCard" aria-label="Документи">
+      <h2>Документи од лекарот</h2>
+      <div id="docs"><div class="empty">Нема документи.</div></div>
+    </section>
   </div>
   <aside class="card alerts-card" aria-label="Известувања">
     <div class="ahead"><h2>Известувања</h2><span class="count" id="count" hidden></span>
@@ -215,6 +276,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const HOUR = 3600e3;
 
+let docs = [], olderOpen = false, health = null;
 let senior = null, days = 7, lastAlertId = 0, alerts = [], data = null, firstLoad = true;
 const freshIds = new Set();   // alerts that arrived while the page was open (animate once)
 
@@ -231,7 +293,7 @@ function showLogin() {
   $("app").hidden = true; $("loginBox").hidden = false; $("logout").hidden = true; $("who").textContent = "";
   $("pw").focus();
 }
-function stopTimers() { clearInterval(window._t1); clearInterval(window._t2); }
+function stopTimers() { clearInterval(window._t1); clearInterval(window._t2); clearInterval(window._t3); }
 
 $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("loginErr").textContent = "";
@@ -263,10 +325,130 @@ async function start() {
   $("pname").textContent = senior.display_name;
   $("avatar").textContent = senior.display_name.trim()[0] || "";
   lastAlertId = 0; alerts = []; firstLoad = true; freshIds.clear();
-  await Promise.all([loadVitals(), loadAlerts()]);
+  olderOpen = false;
+  await Promise.all([loadVitals(), loadAlerts(), loadDocs(), loadHealth()]);
   stopTimers();
   window._t1 = setInterval(loadAlerts, 3000);
-  window._t2 = setInterval(loadVitals, 15000);
+  window._t2 = setInterval(() => { loadVitals(); loadDocs(); }, 15000);
+  window._t3 = setInterval(loadHealth, 60000);
+}
+
+// ---------------------------------------------------------------- health results + overview
+const STATUS = { ok: "Уредно", control: "Потребна контрола", call: "Јавете се на лекарот" };
+const FLAG = { high: "↑ високо", low: "↓ ниско" };
+
+function fmtDate(s) {  // "2026-12-03" (a date) or an ISO timestamp
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; }
+  const p = sk(new Date(s).getTime()); return `${p.d} ${MONTHS[p.mo - 1]} ${p.y}`;
+}
+const nr = v => num(Number(v), 2);
+function refRange(lo, hi) {
+  return lo != null && hi != null ? `${nr(lo)}–${nr(hi)}` : hi != null ? `под ${nr(hi)}` : lo != null ? `над ${nr(lo)}` : "";
+}
+const stBadge = st => st ? `<span class="st ${esc(st)}">${STATUS[st] || ""}</span>` : "";
+
+async function loadHealth() {
+  if (!senior) return;
+  try { health = await api(`/seniors/${senior.id}/health`); } catch { return; }
+  renderHealth(); renderOverview();
+}
+
+function renderHealth() {
+  const h = health, sec = (title, body) => `<div class="hsec"><h3>${title}</h3>${body}</div>`;
+  const inPerson = r => `<p class="muted">${esc(r.message)}</p>`;
+  const labs = h.lab_panels.map(p => `<div class="res"><div class="top"><b>${esc(p.title)}</b>${stBadge(p.status)}
+      <span class="when">${fmtDate(p.sampled_at)}${p.doctor ? " · " + esc(p.doctor) : ""}</span></div>
+    ${p.in_person_only ? inPerson(p) : `<table class="vals">${(p.values || []).map(v => `
+      <tr class="${v.flag === "high" || v.flag === "low" ? "out" : ""}"><td>${esc(v.test_name)}</td>
+        <td class="v">${nr(v.value)} ${esc(v.unit)} ${FLAG[v.flag] || ""}</td>
+        <td class="r">${refRange(v.ref_low, v.ref_high)}</td></tr>`).join("")}</table>
+      ${p.note ? `<p>${esc(p.note)}</p>` : ""}`}</div>`).join("");
+  const finds = h.findings.map(f => `<div class="res"><div class="top"><b>${esc(f.kind)}</b>${stBadge(f.status)}
+      <span class="when">${fmtDate(f.performed_at)}${f.doctor ? " · " + esc(f.doctor) : ""}</span></div>
+    ${f.in_person_only ? inPerson(f) : `<p>${esc(f.summary)}</p>${f.note ? `<p class="muted">${esc(f.note)}</p>` : ""}`}</div>`).join("");
+  // Reminder times come from medications; the doctor's wording and start date from therapy.
+  const meds = h.medications.map(m => {
+    const t = h.therapy.find(x => x.drug === m.name) || {};
+    return `<div class="med"><b>${esc(m.name)}</b><span>${esc(m.dose)}${m.purpose ? " · " + esc(m.purpose) : ""}</span>
+      <span class="times">${m.times.map(esc).join(", ")}</span>
+      ${t.schedule_text || t.note ? `<div class="muted" style="flex-basis:100%">${esc(t.schedule_text || "")}${t.note ? " · " + esc(t.note) : ""}
+        ${t.start_date ? ` · од ${fmtDate(t.start_date)}` : ""}</div>` : ""}</div>`;
+  }).join("");
+  const notes = h.notes.map(n => `<div class="res"><div class="top"><span class="when" style="margin-left:0">${fmtDate(n.published_at)}</span></div>
+    <p>${esc(n.text)}</p></div>`).join("");
+  const none = t => `<div class="empty">${t}</div>`;
+  $("healthBody").innerHTML =
+    sec("Анализи", labs || none("Нема објавени анализи.")) +
+    sec("Наоди", finds || none("Нема објавени наоди.")) +
+    sec("Терапија и потсетници", meds || none("Нема лекови.")) +
+    sec("Белешки од лекарот", notes || none("Нема белешки."));
+}
+
+// One card per area; the colour bar follows the same rule everywhere (amber: look at it, red: act).
+function renderOverview() {
+  if (!health) return;
+  const h = health, cards = [];
+  const p = h.lab_panels[0];
+  if (p) {
+    const out = (p.values || []).filter(v => v.flag === "high" || v.flag === "low");
+    cards.push({ lbl: "Анализи", go: "health", cls: p.status === "call" ? "serious" : out.length || p.status === "control" ? "warn" : "",
+      big: p.in_person_only ? "Лично кај лекарот" : out.length ? `${out.length} надвор од граница` : "Во граници",
+      sub: `${esc(p.title)} · ${fmtDate(p.sampled_at)}` + (out.length ? ` · ${out.map(v => esc(v.test_name)).join(", ")}` : "") });
+  } else cards.push({ lbl: "Анализи", go: "health", cls: "", big: "Нема", sub: "Нема објавени анализи" });
+  const f = h.findings[0];
+  cards.push(f ? { lbl: "Наоди", go: "health", cls: f.status === "call" ? "serious" : f.status === "control" ? "warn" : "",
+      big: f.in_person_only ? "Лично кај лекарот" : STATUS[f.status] || esc(f.kind), sub: `${esc(f.kind)} · ${fmtDate(f.performed_at)}` }
+    : { lbl: "Наоди", go: "health", cls: "", big: "Нема", sub: "Нема објавени наоди" });
+  const slots = h.medications.reduce((n, m) => n + m.times.length, 0);
+  cards.push({ lbl: "Терапија", go: "health", cls: "", big: `${h.medications.length} ${h.medications.length === 1 ? "лек" : "лекови"}`,
+    sub: slots ? `${slots} ${slots === 1 ? "потсетник" : "потсетници"} дневно` : "Без потсетници" });
+  const day = alerts.filter(a => Date.now() - a.ts < 24 * HOUR), unseen = alerts.filter(a => a.status !== "seen");
+  const worst = unseen.some(a => sev(a) === "serious") ? "serious" : unseen.length ? "warn" : "";
+  const n = data && data.now;
+  const bp = n && n.sys != null ? `притисок ${num(n.sys)}/${num(n.dia)}` : "", hr = n && n.hr != null ? `пулс ${num(n.hr)}` : "";
+  cards.push({ lbl: "Сензори", go: "charts", cls: worst,
+    big: unseen.length ? `${unseen.length} ${unseen.length === 1 ? "ново известување" : "нови известувања"}`
+      : bp || hr ? "Сè е во ред" : "Нема податоци",
+    sub: [`${day.length} ${day.length === 1 ? "известување" : "известувања"} во 24 ч`, bp, hr].filter(Boolean).join(" · ") });
+  $("overview").innerHTML = cards.map(c => `<button class="ov ${c.cls}" data-go="${c.go}">
+    <div class="lbl">${c.lbl}</div><div class="big">${c.big}</div><div class="sub">${c.sub}</div></button>`).join("");
+  $("overview").querySelectorAll("[data-go]").forEach(b => b.onclick = () =>
+    $(b.dataset.go).scrollIntoView({ behavior: "smooth", block: "start" }));
+  const note = h.notes[0];
+  $("docnote").hidden = !note;
+  if (note) $("docnote").innerHTML = `<b>Последна порака од лекарот · ${fmtDate(note.published_at)}</b>${esc(note.text)}`;
+}
+
+// ---------------------------------------------------------------- documents
+// Files from the last 7 days are listed; older ones stay folded until clicked.
+const DOC_WINDOW = 7 * 24 * HOUR;
+const KIND = { lab: "Лабораторија", finding: "Наод" };
+
+async function loadDocs() {
+  if (!senior) return;
+  try { docs = await api(`/seniors/${senior.id}/documents`); } catch { return; }
+  renderDocs();
+}
+
+function docRow(x) {
+  const kb = Math.max(1, Math.round(x.size_bytes / 1024));
+  const about = x.result_title ? `${KIND[x.result_kind] || ""}: ${esc(x.result_title)} · ` : "";
+  return `<div class="doc"><div class="ico" aria-hidden="true">PDF</div><div class="body">
+    <a href="/caregiver/api/seniors/${esc(senior.id)}/documents/${esc(x.id)}/file" target="_blank" rel="noopener">${esc(x.file_name)}</a>
+    <div class="sub">${about}${fmtFull.format(x.published_at)} · ${kb} KB</div></div></div>`;
+}
+
+function renderDocs() {
+  const cut = Date.now() - DOC_WINDOW;
+  const recent = docs.filter(x => x.published_at >= cut), older = docs.filter(x => x.published_at < cut);
+  let html = recent.length ? recent.map(docRow).join("")
+    : `<div class="empty">Нема нови документи во последните 7 дена.</div>`;
+  if (older.length) html += `<details class="docs-older" id="docsOlder" ${olderOpen ? "open" : ""}>
+    <summary>Постари документи (${older.length})</summary>${older.map(docRow).join("")}</details>`;
+  $("docs").innerHTML = html;
+  const d = $("docsOlder");
+  if (d) d.addEventListener("toggle", () => { olderOpen = d.open; });
 }
 
 // ---------------------------------------------------------------- alerts
@@ -307,6 +489,7 @@ function sourceBadge(a) {
 }
 
 function renderAlerts() {
+  renderOverview();
   const box = $("alerts");
   const unseen = alerts.filter(a => a.status !== "seen").length;
   $("count").hidden = !unseen; $("count").textContent = unseen;
@@ -350,7 +533,7 @@ function hideToast() { $("toast").classList.remove("show"); }
 async function loadVitals() {
   if (!senior) return;
   try { data = await api(`/seniors/${senior.id}/vitals?days=${days}`); } catch { return; }
-  renderTiles(); renderCharts();
+  renderTiles(); renderCharts(); renderOverview();
 }
 
 function ago(ms) {

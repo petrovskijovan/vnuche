@@ -350,3 +350,15 @@ Exit test: demo steps 1–4 work end to end.
 Exit test: the demo is rehearsed, the backup video is recorded, and every metric has a number.
 
 **After day 3 (P2):** on-device whisper.cpp for offline ASR (hybrid), the weekly summary, SOS on a locked phone or with the screen off (decide after A3), choosing the call channel by number country, Health Connect devices, doctor documents with RAG (C13) unless it is pulled into the demo.
+
+**Future work: connect the deployed app to Supabase.** The demo data now lives in Supabase (schema
+`vnuche`, added 2026-12-12): баба Вера with contacts, medicines (including Амоксиклав from the doctor
+panel), labs, finding, therapy, note, the demo doctor and device, the demo caregiver Марија with health
+access, and 30 days of normal vitals (`ml/sensors/replay.py`, scenario `none`). The Render backend
+does not use it yet: it has no `DATABASE_URL`, so it falls back to `FixtureRepo` (2 medicines,
+vitals only in memory and lost when the free plan sleeps). To finish:
+- Set `DATABASE_URL` (Session pooler URI) and `DOCTOR_PASSWORD` / `DOCTOR_SESSION_SECRET` in the Render
+  dashboard, redeploy, and check that `/device/config` lists 3 medicines.
+- Decide on `VITALS_DEMO_RESET=1` on Render so `replay.py --url https://vnuche-api.onrender.com` can
+  run the alert scenarios against the database.
+- Show the stored vitals and caregiver alerts in the Android app (today only `/caregiver` shows them).

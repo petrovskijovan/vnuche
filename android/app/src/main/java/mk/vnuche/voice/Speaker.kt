@@ -30,7 +30,15 @@ class Speaker(
     /** Default ~85% speed for seniors; "зборувај побавно" lowers it. */
     var rate: Float = 0.85f
 
-    private val dir = File(context.applicationContext.filesDir, "voice").apply { mkdirs() }
+    /**
+     * Versioned so a voice change on the server never mixes with old cached phrases: bump
+     * [VOICE_VERSION] whenever the backend's OmniVoice voice (`TTS_VOICE`) changes.
+     */
+    private val dir = File(context.applicationContext.filesDir, "voice-$VOICE_VERSION").apply {
+        mkdirs()
+        parentFile?.listFiles { f -> f.isDirectory && (f.name == "voice" || f.name.startsWith("voice-")) && f != this }
+            ?.forEach { it.deleteRecursively() }
+    }
     private val fetchLock = Mutex() // the gateway serves one request per team at a time
 
     /** Ends the WAV that is playing now (tap-to-interrupt); null when nothing plays. */
@@ -129,5 +137,6 @@ class Speaker(
         const val DEFAULT_RATE = 0.85f
         const val SERVER_TIMEOUT_MS = 12_000L
         const val MAX_CACHED = 300
+        const val VOICE_VERSION = 2 // 2: fixed male voice ("male, low pitch")
     }
 }

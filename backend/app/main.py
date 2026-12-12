@@ -9,8 +9,10 @@ import logging
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app import caregiver, doctor, download, pipeline
@@ -33,6 +35,15 @@ def health():
     return {"ok": True}
 
 
+HOME_PAGE = Path(__file__).parent / "static" / "home.html"
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    """Homepage for judges: links to the APK download, the doctor panel and the caregiver page."""
+    return FileResponse(HOME_PAGE, media_type="text/html")
+
+
 @app.post("/voice")
 def voice(
     device: dict = Depends(require_device),
@@ -41,20 +52,25 @@ def voice(
     audio: UploadFile | None = File(None),
 ):
     """One voice turn. Send `audio` (WAV/Opus/M4A) or, for testing, `text`.
-    `context` JSON: {"device_unlocked": bool}."""
+    `context` JSON: {"device_unlocked": bool, "phone_contacts": [str]}. `phone_contacts` are the names
+    of the address-book tiles on the phone's screen; used for this turn only, never stored."""
     try:
         ctx = json.loads(context)
     except json.JSONDecodeError:
         raise HTTPException(400, "context must be JSON")
+    if not isinstance(ctx, dict):
+        raise HTTPException(400, "context must be a JSON object")
     repo = get_repo()
     senior_id = str(device["senior_id"])
+    phone_contacts = _phone_contacts(ctx.get("phone_contacts"))
 
     if audio is not None:
         data = audio.file.read(MAX_AUDIO_BYTES + 1)
         if len(data) > MAX_AUDIO_BYTES:
             raise HTTPException(413, "audio too long")
         from app import asr
-        hints = [c["nickname"] for c in repo.contacts(senior_id)] + [m["name"] for m in repo.medications(senior_id)]
+        hints = ([c["nickname"] for c in repo.contacts(senior_id)] + phone_contacts
+                 + [m["name"] for m in repo.medications(senior_id)])
         transcript = asr.transcribe(data, hints)
         del data  # audio is never stored
     elif text:
@@ -66,9 +82,27 @@ def voice(
         return {"transcript": "", "say": pipeline.SAY_NOT_UNDERSTOOD, "action": None, "expects_reply": True}
 
     result = pipeline.handle_turn(repo, senior_id, device.get("device_id"), transcript,
-                                  device_unlocked=bool(ctx.get("device_unlocked", False)))
+                                  device_unlocked=bool(ctx.get("device_unlocked", False)),
+                                  phone_contacts=phone_contacts)
     result.pop("trace", None)  # the trace goes to the encrypted audit log, not to the phone
     return result
+
+
+MAX_PHONE_CONTACTS = 20
+MAX_CONTACT_NAME = 60
+
+
+def _phone_contacts(raw) -> list[str]:
+    """Names from the phone's screen: strings only, trimmed, deduplicated, capped."""
+    if not isinstance(raw, list):
+        return []
+    names: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and (name := item.strip()[:MAX_CONTACT_NAME]) and name not in names:
+            names.append(name)
+        if len(names) >= MAX_PHONE_CONTACTS:
+            break
+    return names
 
 
 class TtsIn(BaseModel):

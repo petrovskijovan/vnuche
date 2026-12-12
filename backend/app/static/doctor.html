@@ -492,15 +492,16 @@ async function openPatient(id) {
       <a class="name" href="/doctor/api/patients/${id}/documents/${esc(x.id)}/file" target="_blank" rel="noopener">${esc(x.file_name)}</a>
       <span class="muted">${Math.max(1, Math.round(x.size_bytes / 1024))} KB</span>
       <span class="badge ${x.published_at ? "pub" : "draft"}">${x.published_at ? "Објавено" : "Нацрт"}</span>
-      ${x.published_at || x.lab_panel_id || x.finding_id ? "" : `<button class="btn small" data-docpub="${esc(x.id)}">Објави</button>
-        <button class="btn danger small" data-docdel="${esc(x.id)}">✕</button>`}
+      ${x.published_at || x.lab_panel_id || x.finding_id ? "" : `<button class="btn small" data-docpub="${esc(x.id)}">Објави</button>`}
+      <button class="btn danger small" data-docdel="${esc(x.id)}" data-docpubd="${x.published_at ? 1 : ""}" title="Избриши го документот">Избриши</button>
     </div>`).join("") : '<div class="empty">Нема документи.</div>';
   root.querySelectorAll("[data-docpub]").forEach(b => b.addEventListener("click", async () => {
     try { await api(`/patients/${id}/documents/${b.dataset.docpub}/publish`, { method: "POST" }); toast("Документот е објавен."); openPatient(id); }
     catch (err) { toast(err.message); }
   }));
   root.querySelectorAll("[data-docdel]").forEach(b => b.addEventListener("click", async () => {
-    if (!confirm("Да се избрише документот?")) return;
+    if (!confirm(b.dataset.docpubd ? "Документот е веќе објавен. Да се избрише? Ќе исчезне и кај пациентот и кај семејството."
+                                   : "Да се избрише документот?")) return;
     try { await api(`/patients/${id}/documents/${b.dataset.docdel}`, { method: "DELETE" }); toast("Избришано."); openPatient(id); }
     catch (err) { toast(err.message); }
   }));

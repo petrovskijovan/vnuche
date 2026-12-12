@@ -5,6 +5,7 @@ import android.content.Context
 import mk.vnuche.data.ApiClient
 import mk.vnuche.data.DoseStore
 import mk.vnuche.data.SecurePrefs
+import mk.vnuche.therapy.TherapyCheckWorker
 import mk.vnuche.voice.Speaker
 
 class VnucheApp : Application() {
@@ -14,6 +15,8 @@ class VnucheApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Also runs when the boot receiver or WorkManager starts the process, not only on app launch.
+        TherapyCheckWorker.start(this)
     }
 }
 

@@ -44,7 +44,8 @@ def _run_data_tool(repo, senior_id: str, call: ToolCall):
 
 
 def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocked: bool,
-                provider_name: str | None = None) -> dict:
+                provider_name: str | None = None, phone_contacts: list[str] | None = None) -> dict:
+    """`phone_contacts`: names of address-book tiles on the phone's screen; this turn only, not stored."""
     t0 = time.perf_counter()
     trace: dict = {"transcript": transcript}
 
@@ -56,7 +57,8 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
 
     senior = repo.senior(senior_id) or {}
     contacts = repo.contacts(senior_id)
-    nicknames = sorted({c["nickname"] + (f" ({c['label']})" if c.get("label") else "") for c in contacts})
+    nicknames = sorted({c["nickname"] + (f" ({c['label']})" if c.get("label") else "") for c in contacts}
+                       | set(phone_contacts or []))
     home_city = (senior.get("settings") or {}).get("city") or info.DEFAULT_CITY
     ctx = {"local_time": now_local_str(), "address_as": senior.get("address_as"), "contacts": nicknames,
            "city": home_city}
