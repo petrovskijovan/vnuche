@@ -11,6 +11,7 @@ import re
 import threading
 import time
 from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
@@ -19,11 +20,26 @@ from pydantic import BaseModel, Field
 
 from app import caregiver, doctor, download, medterms, pipeline
 from app.auth import require_device, require_user
+from app.config import settings
 from app.repo import get_repo
 from app.vitals import routes as vitals_routes
 
 logging.basicConfig(level=logging.INFO)
-app = FastAPI(title="Внуче API")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """VITALS_DEMO_STREAM=1 starts the live vitals demo stream (app/vitals/stream.py)."""
+    if settings.vitals_demo_stream:
+        from app.vitals import stream
+        stream.start(get_repo())
+    yield
+    if settings.vitals_demo_stream:
+        from app.vitals import stream
+        stream.stop()
+
+
+app = FastAPI(title="Внуче API", lifespan=lifespan)
 app.include_router(doctor.router)  # doctor panel: /doctor (page) and /doctor/api/*
 app.include_router(vitals_routes.router)  # sensor readings: /device/vitals
 app.include_router(caregiver.router)  # caregiver page: /caregiver (charts, vitals alerts)
@@ -135,7 +151,12 @@ def tts(body: TtsIn, device: dict = Depends(require_device)):
 
 @app.get("/device/config")
 def device_config(device: dict = Depends(require_device)):
-    """Everything the phone shows offline: the senior's name and settings, contacts, dose reminders."""
+    """Everything the phone shows offline: the senior's name and settings, contacts, dose reminders.
+
+    `doctor_updates` lists ids and kinds (lab, finding, note, document) of what the doctor published
+    lately, no content: the phone posts "Ново од лекарот" for ids it has not seen.
+    `alert_phrases`: the fixed sentences of spoken vitals alerts (GET /device/alerts), cached ahead.
+    """
     repo = get_repo()
     sid = str(device["senior_id"])
     senior = repo.senior(sid)
@@ -146,6 +167,8 @@ def device_config(device: dict = Depends(require_device)):
                    "settings": senior["settings"]},
         "contacts": repo.contacts(sid),
         "medications": repo.medications(sid),
+        "doctor_updates": [{"id": u["id"], "kind": u["kind"]} for u in repo.doctor_updates(sid)],
+        "alert_phrases": vitals_routes.fixed_phrases(repo.senior_caregiver_name(sid)),
     }
 
 
@@ -153,6 +176,7 @@ class DoseIn(BaseModel):
     medication: str = Field(min_length=1, max_length=200)
     dose: str | None = Field(None, max_length=200)
     scheduled: str | None = Field(None, max_length=32)  # local dose time, "2026-12-12T08:00"
+    report_id: str | None = Field(None, max_length=64)  # one per press; a retry sends the same one
 
 
 @app.get("/device/doses")
@@ -166,14 +190,16 @@ def doses_taken_recent(device: dict = Depends(require_device)):
 @app.post("/device/doses")
 def dose_taken(body: DoseIn, device: dict = Depends(require_device)):
     """The phone reports "Го зедов" so the caregiver page shows which medicine was taken.
-    Idempotent per scheduled dose: the phone retries until it gets a 200."""
+    Idempotent per report_id: the phone retries until it gets a 200. Another report of a dose already
+    taken (e.g. on a second phone) comes back `double_dose` with a `warning` for the senior, and the
+    caregiver sees it (doses.report_from_phone)."""
+    from app import doses
     medication = body.medication.strip()
     if not medication:
         raise HTTPException(422, "medication must not be blank")
     did = device.get("device_id")
-    rec = get_repo().record_dose(str(device["senior_id"]), str(did) if did else None,
-                                 medication, body.dose, body.scheduled, "phone")
-    return {"ok": True, "duplicate": rec is None}
+    return doses.report_from_phone(get_repo(), str(device["senior_id"]), str(did) if did else None,
+                                   medication, body.dose, body.scheduled, body.report_id)
 
 
 class PairCodeIn(BaseModel):

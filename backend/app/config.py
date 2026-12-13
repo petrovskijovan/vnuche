@@ -49,6 +49,10 @@ class Settings:
     caregiver_id: str = os.getenv("CAREGIVER_ID", "00000000-0000-0000-0000-0000000000c1")
     # Lets ml/sensors/replay.py wipe the demo senior's readings (DELETE /device/vitals). Demo only.
     vitals_demo_reset: bool = os.getenv("VITALS_DEMO_RESET", "") == "1"
+    # Live vitals for the presentation (live-vitals-demo-plan.md): the backend itself streams the
+    # demo senior's watch and cuff every 5 s, and /caregiver gets the live chart and the hidden
+    # scenario key (Shift+D). Demo only: the readings are simulated.
+    vitals_demo_stream: bool = os.getenv("VITALS_DEMO_STREAM", "") == "1"
 
     audit_key: str = os.getenv("AUDIT_KEY", "")
     audit_retention_days: int = int(os.getenv("AUDIT_RETENTION_DAYS", "30"))

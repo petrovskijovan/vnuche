@@ -5,6 +5,7 @@
 Health methods return ONLY published records. `in_person_only` records come back without values.
 """
 
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -73,7 +74,20 @@ _FIX = {
          "start_date": "2026-12-04", "end_date": None, "note": "Нов лек за шеќер."},
     ],
     "notes": [{"text": "Контролата е на 15 декември во 10 часот.", "published_at": "2026-12-04"}],
+    # What /device/config lists as published, for the phone's "new from the doctor" notification.
+    "doctor_updates": [
+        {"id": "lab:fixture-panel-1", "kind": "lab", "published_at": "2026-12-04T09:00:00+01:00"},
+        {"id": "finding:fixture-finding-1", "kind": "finding", "published_at": "2026-11-28T12:00:00+01:00"},
+        {"id": "note:fixture-note-1", "kind": "note", "published_at": "2026-12-04T09:00:00+01:00"},
+    ],
 }
+
+# How far back /device/config lists published items for the phone's notification.
+DOCTOR_UPDATES_DAYS = 30
+
+# Live demo stream (app/vitals/stream.py): readings older than 2 h keep one per this many seconds,
+# so the 7-day charts and the database stay about as small as with a real watch and cuff.
+STREAM_KEEP_S = {"hr": 300, "steps": 300, "sleep": 300, "spo2": 300, "sys": 1800, "dia": 1800}
 
 
 class FixtureRepo:
@@ -84,6 +98,8 @@ class FixtureRepo:
         self.vitals_store: dict[str, dict[str, dict[float, float]]] = {}
         self.vitals_alerts_store: list[dict] = []
         self.doses_store: list[dict] = []
+        self.stream_keys: set[tuple] = set()  # (senior_id, kind, ts) written by the live stream
+        self._vlock = threading.RLock()  # the live stream writes from its own thread
 
     def device_by_token(self, token: str):
         return {"device_id": None, "senior_id": DEMO_SENIOR_ID} if token == DEMO_DEVICE_TOKEN else None
@@ -122,15 +138,31 @@ class FixtureRepo:
         self.callbacks.append({"reason": reason})
         return {"ok": True, "message": "Барањето е испратено. Од ординацијата ќе Ве повикаат."}
 
-    def record_dose(self, senior_id, device_id, medication, dose, scheduled, source):
+    def record_dose(self, senior_id, device_id, medication, dose, scheduled, source, report_id=None):
         """A taken dose for the caregiver feed. None when this scheduled dose was already recorded."""
-        if scheduled and any(d["senior_id"] == senior_id and d["medication"] == medication
-                             and d["scheduled"] == scheduled for d in self.doses_store):
+        if scheduled and self.find_dose(senior_id, medication, scheduled):
             return None
-        d = {"id": len(self.doses_store) + 1, "senior_id": senior_id, "ts": time.time(),
-             "medication": medication, "dose": dose, "scheduled": scheduled, "source": source}
+        d = {"id": len(self.doses_store) + 1, "senior_id": senior_id, "ts": time.time(), "double": False,
+             "medication": medication, "dose": dose, "scheduled": scheduled, "source": source,
+             "report_id": report_id}
         self.doses_store.append(d)
         self.events.append({"kind": "med_taken", "medication": medication})
+        return d
+
+    def find_dose(self, senior_id, medication, scheduled):
+        """The first report of this scheduled dose ({"ts", "report_id", "source"}), or None."""
+        return next((d for d in self.doses_store if not d["double"] and d["senior_id"] == senior_id
+                     and d["medication"] == medication and d["scheduled"] == scheduled), None)
+
+    def record_double_dose(self, senior_id, device_id, medication, dose, scheduled, source, first_ts, report_id=None):
+        """A second report of a dose already taken. None when this report was already stored (a retry)."""
+        if report_id and any(d["double"] and d["report_id"] == report_id for d in self.doses_store):
+            return None
+        d = {"id": len(self.doses_store) + 1, "senior_id": senior_id, "ts": time.time(), "double": True,
+             "medication": medication, "dose": dose, "scheduled": scheduled, "source": source,
+             "report_id": report_id, "first_ts": first_ts}
+        self.doses_store.append(d)
+        self.events.append({"kind": "med_double", "medication": medication})
         return d
 
     def doses_taken(self, senior_id, after_id=0, limit=50):
@@ -154,51 +186,75 @@ class FixtureRepo:
 
     # vitals (sensor-plan.md): in memory, lost on restart
     def add_vitals(self, senior_id, rows, source):
-        store = self.vitals_store.setdefault(senior_id, {})
-        n = 0
-        for ts, kind, value in rows:
-            d = store.setdefault(kind, {})
-            if ts not in d:
-                d[ts] = value
-                n += 1
-        return n
+        with self._vlock:
+            store = self.vitals_store.setdefault(senior_id, {})
+            n = 0
+            for ts, kind, value in rows:
+                d = store.setdefault(kind, {})
+                if ts not in d:
+                    d[ts] = value
+                    n += 1
+                    if source == "stream":
+                        self.stream_keys.add((senior_id, kind, ts))
+            return n
 
     def vitals(self, senior_id, since, until, kinds=None):
         import numpy as np
         out = {}
-        for kind, d in self.vitals_store.get(senior_id, {}).items():
-            if kinds and kind not in kinds:
-                continue
-            a = np.array(sorted(d.items()), dtype=float).reshape(-1, 2)
+        with self._vlock:
+            items = {k: list(d.items()) for k, d in self.vitals_store.get(senior_id, {}).items()
+                     if not kinds or k in kinds}
+        for kind, rows in items.items():
+            a = np.array(sorted(rows), dtype=float).reshape(-1, 2)
             a = a[(a[:, 0] > since) & (a[:, 0] <= until)]
             if a.size:
                 out[kind] = (a[:, 0].copy(), a[:, 1].copy())
         return out
 
+    def thin_vitals(self, senior_id, before):
+        """Live-stream readings older than `before` thinned to the cadence of the charts (see PgRepo)."""
+        with self._vlock:
+            store = self.vitals_store.get(senior_id, {})
+            drop = [k for k in self.stream_keys if k[0] == senior_id and k[2] < before
+                    and int(k[2]) % STREAM_KEEP_S[k[1]] != 0]
+            for key in drop:
+                store.get(key[1], {}).pop(key[2], None)
+                self.stream_keys.discard(key)
+            return len(drop)
+
     def delete_vitals(self, senior_id):
-        self.vitals_store.pop(senior_id, None)
-        self.vitals_alerts_store = [a for a in self.vitals_alerts_store if a["senior_id"] != senior_id]
+        with self._vlock:
+            self.vitals_store.pop(senior_id, None)
+            self.stream_keys = {k for k in self.stream_keys if k[0] != senior_id}
+            self.vitals_alerts_store = [a for a in self.vitals_alerts_store if a["senior_id"] != senior_id]
 
     def add_vitals_alert(self, senior_id, ts, cls, score, source, values):
-        a = {"id": len(self.vitals_alerts_store) + 1, "senior_id": senior_id, "ts": ts, "class": cls,
-             "score": score, "source": source, "values": values, "status": "new"}
-        self.vitals_alerts_store.append(a)
-        return a
+        with self._vlock:
+            a = {"id": len(self.vitals_alerts_store) + 1, "senior_id": senior_id, "ts": ts, "class": cls,
+                 "score": score, "source": source, "values": values, "status": "new"}
+            self.vitals_alerts_store.append(a)
+            return a
 
     def last_vitals_alert_ts(self, senior_id, cls):
-        ts = [a["ts"] for a in self.vitals_alerts_store if a["senior_id"] == senior_id and a["class"] == cls]
+        with self._vlock:
+            ts = [a["ts"] for a in self.vitals_alerts_store if a["senior_id"] == senior_id and a["class"] == cls]
         return max(ts) if ts else None
 
     def vitals_alerts(self, senior_id, after_id=0, limit=50):
-        rows = [a for a in self.vitals_alerts_store if a["senior_id"] == senior_id and a["id"] > after_id]
+        with self._vlock:
+            rows = [a for a in self.vitals_alerts_store if a["senior_id"] == senior_id and a["id"] > after_id]
         return sorted(rows, key=lambda a: a["id"], reverse=True)[:limit]
 
     def set_vitals_alert_status(self, senior_id, alert_id, status):
-        for a in self.vitals_alerts_store:
-            if a["senior_id"] == senior_id and a["id"] == alert_id:
-                a["status"] = status
-                return True
+        with self._vlock:
+            for a in self.vitals_alerts_store:
+                if a["senior_id"] == senior_id and a["id"] == alert_id:
+                    a["status"] = status
+                    return True
         return False
+
+    def senior_caregiver_name(self, senior_id):
+        return DEMO_CAREGIVER_NAME if senior_id == DEMO_SENIOR_ID else None
 
     def caregiver(self, caregiver_id):
         return {"id": DEMO_CAREGIVER_ID, "display_name": DEMO_CAREGIVER_NAME} \
@@ -210,6 +266,9 @@ class FixtureRepo:
 
     def log_caregiver_view(self, caregiver_id, senior_id, resource):
         pass
+
+    def doctor_updates(self, senior_id):
+        return _FIX["doctor_updates"]
 
     def published_documents(self, senior_id):
         return []  # PDFs live only in Postgres (doctor panel)
@@ -309,27 +368,50 @@ class PgRepo:
         self._exec("insert into callback_requests (senior_id, reason) values (%s, %s)", senior_id, reason)
         return {"ok": True, "message": "Барањето е испратено. Од ординацијата ќе Ве повикаат."}
 
-    def record_dose(self, senior_id, device_id, medication, dose, scheduled, source):
+    def record_dose(self, senior_id, device_id, medication, dose, scheduled, source, report_id=None):
         """A taken dose, stored as an `events` row of kind med_taken (the caregiver feed reads these).
         None when this scheduled dose was already recorded (the phone retries until it gets an answer)."""
         from psycopg.types.json import Jsonb
-        if scheduled and self._one(
-                "select 1 from events where senior_id = %s and kind = 'med_taken' "
-                "and payload->>'medication' = %s and payload->>'scheduled' = %s",
-                senior_id, medication, scheduled):
+        if scheduled and self.find_dose(senior_id, medication, scheduled):
             return None
-        payload = {"medication": medication, "dose": dose, "scheduled": scheduled, "source": source}
+        payload = {"medication": medication, "dose": dose, "scheduled": scheduled, "source": source,
+                   "report_id": report_id}
         with self.pool.connection() as c:
             return c.execute(
                 "insert into events (senior_id, device_id, kind, payload) values (%s, %s, 'med_taken', %s) "
+                "returning id", (senior_id, device_id, Jsonb(payload))).fetchone()
+
+    def find_dose(self, senior_id, medication, scheduled):
+        """The first report of this scheduled dose ({"ts", "report_id", "source"}), or None."""
+        return self._one(
+            "select extract(epoch from created_at)::float8 as ts, payload->>'report_id' as report_id, "
+            "coalesce(payload->>'source', 'voice') as source from events "
+            "where senior_id = %s and kind = 'med_taken' "
+            "and payload->>'medication' = %s and payload->>'scheduled' = %s order by id limit 1",
+            senior_id, medication, scheduled)
+
+    def record_double_dose(self, senior_id, device_id, medication, dose, scheduled, source, first_ts, report_id=None):
+        """A second report of a dose already taken, kept as event kind `med_double` (the record for the
+        family and the doctor). None when this report was already stored (the phone retries)."""
+        from psycopg.types.json import Jsonb
+        if report_id and self._one(
+                "select 1 from events where senior_id = %s and kind = 'med_double' and payload->>'report_id' = %s",
+                senior_id, report_id):
+            return None
+        payload = {"medication": medication, "dose": dose, "scheduled": scheduled, "source": source,
+                   "report_id": report_id, "first_ts": first_ts}
+        with self.pool.connection() as c:
+            return c.execute(
+                "insert into events (senior_id, device_id, kind, payload) values (%s, %s, 'med_double', %s) "
                 "returning id", (senior_id, device_id, Jsonb(payload))).fetchone()
 
     def doses_taken(self, senior_id, after_id=0, limit=50):
         return self._all(
             "select id, extract(epoch from created_at)::float8 as ts, payload->>'medication' as medication, "
             "payload->>'dose' as dose, payload->>'scheduled' as scheduled, "
-            "coalesce(payload->>'source', 'voice') as source from events "
-            "where senior_id = %s and kind = 'med_taken' and id > %s order by id desc limit %s",
+            "coalesce(payload->>'source', 'voice') as source, kind = 'med_double' as double, "
+            "(payload->>'first_ts')::float8 as first_ts from events "
+            "where senior_id = %s and kind in ('med_taken', 'med_double') and id > %s order by id desc limit %s",
             senior_id, after_id, limit)
 
     def add_event(self, senior_id, device_id, kind, payload):
@@ -423,6 +505,25 @@ class PgRepo:
             "detail as \"values\", status from vitals_alerts where senior_id = %s and id > %s "
             "order by id desc limit %s", senior_id, after_id, limit)
 
+    def thin_vitals(self, senior_id, before):
+        """Deletes live-stream readings (source 'stream') older than `before` that are off the
+        STREAM_KEEP_S grid. Looks back 3 days only; the stream thins every 10 minutes."""
+        with self.pool.connection() as c, c.cursor() as cur:
+            cur.execute(
+                "delete from vitals_readings where senior_id = %s and source = 'stream' "
+                "and ts < to_timestamp(%s) and ts >= to_timestamp(%s) "
+                "and mod(floor(extract(epoch from ts))::bigint, "
+                "case when kind in ('sys', 'dia') then %s else %s end) <> 0",
+                (senior_id, before, before - 3 * 86400, STREAM_KEEP_S["sys"], STREAM_KEEP_S["hr"]))
+            return cur.rowcount
+
+    def senior_caregiver_name(self, senior_id):
+        """Name of the caregiver who sees this senior's alerts (the first with health access)."""
+        row = self._one(
+            "select c.display_name from caregivers c join senior_caregivers sc on sc.caregiver_id = c.id "
+            "where sc.senior_id = %s and sc.health_access order by sc.role, c.display_name limit 1", senior_id)
+        return row["display_name"] if row else None
+
     def set_vitals_alert_status(self, senior_id, alert_id, status):
         return self._one("update vitals_alerts set status = %s where senior_id = %s and id = %s returning id",
                          status, senior_id, alert_id) is not None
@@ -438,6 +539,25 @@ class PgRepo:
     def log_caregiver_view(self, caregiver_id, senior_id, resource):
         self._exec("insert into caregiver_views (caregiver_id, senior_id, resource) values (%s, %s, %s)",
                    caregiver_id, senior_id, resource)
+
+    def doctor_updates(self, senior_id):
+        """Results, notes and standalone PDFs the doctor published in the last DOCTOR_UPDATES_DAYS days.
+
+        Ids only, no content: the phone notifies the ones it has not seen. A PDF attached to a result
+        is published with that result, so only standalone PDFs count (no second notification).
+        """
+        days = DOCTOR_UPDATES_DAYS
+        return self._all(
+            "select 'lab:' || id as id, 'lab' as kind, published_at from lab_panels "
+            "where senior_id = %s and published_at > now() - make_interval(days => %s) "
+            "union all select 'finding:' || id, 'finding', published_at from findings "
+            "where senior_id = %s and published_at > now() - make_interval(days => %s) "
+            "union all select 'note:' || id, 'note', published_at from doctor_notes "
+            "where senior_id = %s and published_at > now() - make_interval(days => %s) "
+            "union all select 'document:' || id, 'document', published_at from documents "
+            "where senior_id = %s and published_at > now() - make_interval(days => %s) "
+            "and lab_panel_id is null and finding_id is null "
+            "order by published_at desc", senior_id, days, senior_id, days, senior_id, days, senior_id, days)
 
     def published_documents(self, senior_id):
         """Published PDFs (no content), newest first, with the result they belong to."""

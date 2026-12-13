@@ -6,9 +6,14 @@ model.joblib next to this file) adds what the rules miss, e.g. 172/104 for hours
 
 The model sees only numbers from window_features(); never a name. Alerts are stored per senior id,
 and the caregiver page adds the name when it shows them.
+
+The live demo stream (stream.py) sends a reading every 5 s, but the model was trained on 5-minute
+watch data and twice-daily cuff readings. For it, `thin()` turns the stream back into that cadence
+before the features are computed, and the model runs only once per 5-minute step (`use_model`).
 """
 
 import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,8 +31,13 @@ MAX_EVALS = 36       # ...but at most the last 6 hours of it
 BP_KINDS = ("sys", "dia")
 WATCH_KINDS = ("hr", "steps", "sleep", "spo2")
 
+# Bucket per kind for thin(): one reading (the last) per bucket, the cadence the model was trained on.
+VIEW_BUCKET_S = {"hr": 300.0, "steps": 300.0, "sleep": 300.0, "spo2": 1800.0, "sys": 12 * H, "dia": 12 * H}
+
 _model: dict | None = None
 _model_loaded = False
+# (senior_id, class) -> time before which earlier alerts do not count for the cooldown (demo trigger)
+_cooldown_floor: dict[tuple[str, str], float] = {}
 
 
 def model() -> dict | None:
@@ -58,10 +68,30 @@ class Finding:
     values: dict = field(default_factory=dict)
 
 
-def detect(series, times: list[float]) -> list[Finding]:
+def thin(series, buckets: dict[str, float] = VIEW_BUCKET_S):
+    """The last reading per bucket of each kind: dense live data back at the training cadence.
+    The newest reading always survives, so the instant rules (BP >= 180/110) still see it."""
+    out = {}
+    for kind, (ts, v) in series.items():
+        b = buckets.get(kind)
+        if b is None or ts.size < 2:
+            out[kind] = (ts, v)
+            continue
+        k = np.floor(ts / b)
+        keep = np.append(k[1:] != k[:-1], True)
+        out[kind] = (ts[keep], v[keep])
+    return out
+
+
+def clear_cooldown(senior_id: str, cls: str, at: float | None = None) -> None:
+    """Earlier alerts of this class no longer block a new one (the demo scenario can repeat)."""
+    _cooldown_floor[(senior_id, cls)] = time.time() if at is None else at
+
+
+def detect(series, times: list[float], use_model: bool = True) -> list[Finding]:
     """Findings at each time, in time order. Several classes can fire at once."""
     feats = [window_features(series, t) for t in times]
-    m = model()
+    m = model() if use_model else None
     P = None
     if m is not None and feats:
         try:
@@ -98,11 +128,19 @@ def load_series(repo, senior_id: str, t: float):
 def run(repo, senior_id: str, device_id, t_first: float, t_last: float) -> list[dict]:
     """Detect over a new batch [t_first, t_last], apply the cooldown, store and announce alerts."""
     series = load_series(repo, senior_id, t_last)
+    return store_findings(repo, senior_id, device_id, detect(series, eval_times(t_first, t_last)))
+
+
+def store_findings(repo, senior_id: str, device_id, findings: list[Finding]) -> list[dict]:
+    """Apply the cooldown per class, store what is left as alerts and announce them as events."""
     last: dict[str, float] = {}
     stored = []
-    for fnd in detect(series, eval_times(t_first, t_last)):
+    for fnd in findings:
         if fnd.cls not in last:
-            last[fnd.cls] = repo.last_vitals_alert_ts(senior_id, fnd.cls) or -1e18
+            prev = repo.last_vitals_alert_ts(senior_id, fnd.cls)
+            if prev is not None and prev < _cooldown_floor.get((senior_id, fnd.cls), -1e18):
+                prev = None
+            last[fnd.cls] = -1e18 if prev is None else prev
         if fnd.ts - last[fnd.cls] < COOLDOWN_S.get(fnd.cls, H):
             continue
         last[fnd.cls] = fnd.ts

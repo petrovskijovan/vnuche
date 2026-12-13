@@ -98,16 +98,27 @@ class ApiClient(
         cfg.copy(medications = cfg.medications.filter { it.name.isNotBlank() })
     }
 
-    /** "Го зедов": the caregiver page shows the medicine. [scheduled] is the local dose time, ISO. */
-    suspend fun reportDose(medication: String, dose: String?, scheduled: String?): Unit = withContext(Dispatchers.IO) {
-        val body = json.encodeToString(DoseReport(medication, dose, scheduled)).toRequestBody("application/json".toMediaType())
-        execute(authed(Request.Builder().url("$baseUrl/device/doses").post(body)).build())
-    }
+    /**
+     * "Го зедов": the caregiver page shows the medicine. [scheduled] is the local dose time, ISO.
+     * The answer says when the dose was already reported elsewhere (a possible double dose).
+     */
+    suspend fun reportDose(medication: String, dose: String?, scheduled: String?, reportId: String?): DoseReportResult =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(DoseReport(medication, dose, scheduled, reportId))
+                .toRequestBody("application/json".toMediaType())
+            json.decodeFromString<DoseReportResult>(execute(authed(Request.Builder().url("$baseUrl/device/doses").post(body)).build()))
+        }
 
     /** Doses taken on any phone of this senior or confirmed by voice, last 3 days ([DoseSync]). */
     suspend fun takenDoses(): List<TakenDose> = withContext(Dispatchers.IO) {
         val req = authed(Request.Builder().url("$baseUrl/device/doses").get()).build()
         json.decodeFromString<TakenDoses>(execute(req)).taken
+    }
+
+    /** Vitals alerts newer than [afterId] from the last 30 minutes, with what to say (live vitals demo). */
+    suspend fun vitalsAlerts(afterId: Long): VitalsAlerts = withContext(Dispatchers.IO) {
+        val req = authed(Request.Builder().url("$baseUrl/device/alerts?after_id=$afterId").get()).build()
+        json.decodeFromString<VitalsAlerts>(execute(req))
     }
 
     /** Exchanges the 6-digit code from the family web app for a device token. No auth header. */

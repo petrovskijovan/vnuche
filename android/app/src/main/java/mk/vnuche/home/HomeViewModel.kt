@@ -33,15 +33,18 @@ import mk.vnuche.data.HistoryItem
 import mk.vnuche.data.Doses
 import mk.vnuche.data.Medication
 import mk.vnuche.data.PhoneContacts
+import mk.vnuche.data.VitalsAlert
 import mk.vnuche.data.VoiceAction
 import mk.vnuche.reminders.DoseReportWorker
 import mk.vnuche.reminders.DoseSync
 import mk.vnuche.reminders.ReminderScheduler
+import mk.vnuche.therapy.DoctorUpdateNotifications
 import mk.vnuche.util.Translit
 import mk.vnuche.data.VoiceResponse
 import mk.vnuche.voice.Earcon
 import mk.vnuche.voice.FastPath
 import mk.vnuche.voice.VoiceRecorder
+import mk.vnuche.vitals.VitalsAlerts
 import java.time.LocalDateTime
 
 /** What the voice assistant is doing now; drives the mic button and the "thinking" bubble. */
@@ -131,7 +134,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var prefetchJob: Job? = null
     private var configJob: Job? = null
     private var medications: List<Medication> = emptyList()
+    private var alertPhrases: List<String> = emptyList()
     private var nextMessageId = 0L
+    /** Vitals alerts waiting until the phone is free (not listening, thinking, speaking or counting down);
+     *  the 5 s poll loop retries them. */
+    private val alertQueue = ArrayDeque<VitalsAlert>()
 
     init {
         if (c.prefs.isPaired) loadConfig()
@@ -142,6 +149,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 // Doses confirmed on the senior's other phone or by voice; the store update refreshes the UI.
                 if (c.prefs.isPaired) DoseSync.pullQuietly(ctx)
                 refreshDoses()
+            }
+        }
+        // Vitals alerts (live vitals demo): poll every 5 s while the app is on screen; the phone speaks them.
+        viewModelScope.launch {
+            while (true) {
+                delay(ALERT_POLL_MS)
+                if (VitalsAlerts.foreground && c.prefs.isPaired) {
+                    alertQueue.addAll(VitalsAlerts.pollQuietly(ctx))
+                    announceNextAlert()
+                }
             }
         }
         // The chat closes itself after a quiet minute: nothing recorded, thought about or read aloud.
@@ -155,6 +172,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ navigation
 
     fun openMeds() = _ui.update { it.copy(screen = Screen.MEDS) }
+
+    /** MainActivity onStart/onStop: only the app on screen speaks alerts; otherwise the worker notifies. */
+    fun setForeground(on: Boolean) {
+        VitalsAlerts.foreground = on
+    }
 
     fun goHome() = _ui.update { it.copy(screen = Screen.HOME) }
 
@@ -226,7 +248,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { c.api.deviceConfig() }.onSuccess { cfg ->
             (cfg.senior.settings["tts_rate"] as? JsonPrimitive)?.floatOrNull?.let { c.speaker.rate = it }
             medications = cfg.medications
+            alertPhrases = cfg.alertPhrases
             ReminderScheduler.reschedule(ctx, cfg.medications)
+            DoctorUpdateNotifications.notifyNew(ctx, cfg.doctorUpdates)
             DoseSync.pullQuietly(ctx)
             refreshDoses()
             _ui.update {
@@ -251,7 +275,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private fun prefetchVoice() {
         if (prefetchJob?.isActive == true) return
         val ui = _ui.value
-        val phrases = FIXED_PHRASES + (ui.contacts + ui.frequent).map { callLine(it) }
+        val phrases = FIXED_PHRASES + alertPhrases + (ui.contacts + ui.frequent).map { callLine(it) }
         prefetchJob = viewModelScope.launch { c.speaker.prefetch(phrases) }
     }
 
@@ -350,6 +374,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 health = m.health,
             )
         }
+
+    // ------------------------------------------------------------------ vitals alerts (live vitals demo)
+
+    /**
+     * Speaks the oldest queued alert once the phone is free: the chat opens with the alert text and a
+     * "Повикај сега" button for the first emergency contact, the phone asks "Сакате да ѝ се јавам?" and
+     * listens; "да" calls (with the usual 3 s countdown), "не" ends it. No 194 offer.
+     */
+    private fun announceNextAlert() {
+        val busy = turnJob?.isActive == true || countdownJob?.isActive == true || _ui.value.phase != Phase.IDLE
+        if (busy || alertQueue.isEmpty()) return
+        val alert = alertQueue.removeFirst()
+        turnJob = viewModelScope.launch {
+            val caregiver = _ui.value.contacts.filter { it.isEmergency }.minByOrNull { it.emergencyOrder ?: 99 }
+            pending = caregiver?.let { Pending.ChooseContact(listOf(it)) }
+            _ui.update { it.copy(screen = Screen.CHAT) }
+            val text = alert.text.ifBlank { alert.say.joinToString(" ") }
+            say(text, caregiver?.let { ChatAction.Call(it) }, parts = alert.say, health = true)
+            if (caregiver != null) listenAfterThisTurn()
+        }
+    }
 
     // ------------------------------------------------------------------ actions (B12)
 
@@ -523,13 +568,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ helpers
 
-    /** Shows [text] in the chat and speaks [spoken] (the same text, except Latin names in Cyrillic). */
-    private suspend fun say(text: String, action: ChatAction? = null, spoken: String = text, health: Boolean = false) {
+    /**
+     * Shows [text] in the chat and speaks [spoken] (the same text, except Latin names in Cyrillic).
+     * [parts]: speak these sentences one after another instead (cached fixed sentences play at once).
+     */
+    private suspend fun say(
+        text: String,
+        action: ChatAction? = null,
+        spoken: String = text,
+        health: Boolean = false,
+        parts: List<String> = emptyList(),
+    ) {
         if (_ui.value.screen == Screen.CHAT || _ui.value.screen == Screen.RECORDING) {
             addMessage(ChatMessage(nextMessageId++, fromUser = false, text = text, action = action, health = health))
         }
         _ui.update { it.copy(said = spoken, phase = Phase.SPEAKING) }
-        c.speaker.speak(spoken)
+        if (parts.isEmpty()) c.speaker.speak(spoken) else parts.forEach { c.speaker.speak(it) }
         setPhase(Phase.IDLE)
     }
 
@@ -549,6 +603,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val CHAT_IDLE_MS = 60_000L
+        /** Vitals alerts are polled this often while the app is on screen. */
+        private const val ALERT_POLL_MS = 5_000L
         private const val MAX_FREQUENT = 4
         private const val MAX_CHOICES = 3
         /** Chat messages sent as context; the backend keeps the last 12 too. */

@@ -2,7 +2,8 @@
 
 lab_results  "шеќер" -> the Глукоза / GLU values of the newest panel that has them, plus sentences of the doctor's notes and findings
              that mention it. Vital-sign words (притисок, пулс, кислород) go to `vitals`.
-vitals       latest blood pressure, pulse and oxygen from the watch and cuff, with 7-day averages.
+vitals       latest blood pressure, pulse and oxygen from the watch and cuff, with 7-day averages, and
+             a summary of the last hour ("како ми беше притисокот изминатиот час?") with its alerts.
 
 Only published records are read (the repo guarantees it); nothing here interprets a value.
 """
@@ -90,7 +91,53 @@ def vitals(repo, senior_id: str) -> dict:
         }
     if not readings:
         return {"error": "no_readings", "message": "Нема мерења од часовникот или апаратот за притисок."}
-    return {"period_days": VITALS_DAYS, "source": "часовник и апарат за притисок", "readings": readings}
+    out = {"period_days": VITALS_DAYS, "source": "часовник и апарат за притисок", "readings": readings}
+    hour = last_hour(repo, senior_id, series, t1)
+    if hour:
+        out["last_hour"] = hour
+    return out
+
+
+# Alert names as the senior hears them (the caregiver page has its own titles).
+_ALERT_NAMES = {"hypertension": "висок притисок", "hypotension": "низок притисок",
+                "tachycardia": "забрзан пулс", "bradycardia": "бавен пулс",
+                "desaturation": "низок кислород", "inactivity": "долго без движење",
+                "bp_drift": "притисокот расте последните денови"}
+
+
+def last_hour(repo, senior_id: str, series: dict, t1: float) -> dict | None:
+    """The last 60 minutes: how many readings, BP latest/lowest/highest, pulse average/lowest/highest,
+    lowest oxygen, and the alerts raised in that hour with their time. None without readings."""
+    t0 = t1 - 3600
+    cut = {k: (ts[ts > t0], v[ts > t0]) for k, (ts, v) in series.items()}
+    out: dict = {"period": "изминатиот 1 час"}
+    sts, sysv = cut.get("sys", ((), ()))
+    dts, diav = cut.get("dia", ((), ()))
+    dia_at = dict(zip(list(dts), list(diav)))
+    bp = [(float(t), round(float(sy)), round(float(dia_at[t]))) for t, sy in zip(sts, sysv) if t in dia_at]
+    if bp:
+        hi, lo = max(bp, key=lambda r: r[1]), min(bp, key=lambda r: r[1])
+        last = bp[-1]
+        out["blood_pressure"] = {
+            "measurements": len(bp), "unit": "mmHg",
+            "latest": f"{last[1]}/{last[2]}", "latest_at": local_hhmm(last[0]),
+            "highest": f"{hi[1]}/{hi[2]}", "highest_at": local_hhmm(hi[0]),
+            "lowest": f"{lo[1]}/{lo[2]}", "lowest_at": local_hhmm(lo[0]),
+        }
+    hts, hv = cut.get("hr", ((), ()))
+    if len(hv):
+        out["pulse"] = {"measurements": len(hv), "unit": "отчукувања во минута",
+                        "average": round(float(hv.mean())), "lowest": round(float(hv.min())),
+                        "highest": round(float(hv.max()))}
+    _, ov = cut.get("spo2", ((), ()))
+    if len(ov):
+        out["oxygen"] = {"measurements": len(ov), "unit": "%", "lowest": round(float(ov.min()))}
+    if len(out) == 1:
+        return None
+    alerts = [a for a in repo.vitals_alerts(senior_id, 0) if a["ts"] > t0]
+    out["alerts"] = [{"what": _ALERT_NAMES.get(a["class"], a["class"]), "at": local_hhmm(a["ts"]),
+                      "values": a.get("values") or {}} for a in sorted(alerts, key=lambda a: a["ts"])]
+    return out
 
 
 def _when(t: float) -> str:

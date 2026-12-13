@@ -171,6 +171,13 @@ def handle_turn(repo, senior_id: str, device_id, transcript: str, device_unlocke
             trace["discarded_answer"] = say
             say = g.fallback_text
 
+    # 4. A second report of a dose already taken: the warning is said as written, never the model's
+    # wording (safety text; the family was already told by doses.report_double).
+    warnings = [r["warning"] for r in data_results if isinstance(r, dict) and r.get("double_dose")]
+    if warnings:
+        trace["double_dose"] = True
+        say = " ".join(warnings)
+
     return _finish(repo, senior_id, device_id, trace, t0, say=say, health=bool(data_results) or from_history)
 
 

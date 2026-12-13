@@ -74,7 +74,14 @@ data class DeviceConfig(
     val senior: SeniorInfo,
     val contacts: List<Contact> = emptyList(),
     val medications: List<Medication> = emptyList(),
+    @SerialName("doctor_updates") val doctorUpdates: List<DoctorUpdate> = emptyList(),
+    /** Fixed sentences of spoken vitals alerts ("Седнете и одморете."), cached ahead of time. */
+    @SerialName("alert_phrases") val alertPhrases: List<String> = emptyList(),
 )
+
+/** Something the doctor published lately: id and [kind] (lab, finding, note, document), no content. */
+@Serializable
+data class DoctorUpdate(val id: String = "", val kind: String = "")
 
 /** Body of `POST /pair`. */
 @Serializable
@@ -100,6 +107,39 @@ data class TakenDose(val medication: String, val scheduled: String)
 @Serializable
 data class TakenDoses(val taken: List<TakenDose> = emptyList())
 
-/** Body of `POST /device/doses` ("Го зедов"). */
+/** Body of `POST /device/doses` ("Го зедов"). [reportId] is one per press: a retry sends the same one. */
 @Serializable
-data class DoseReport(val medication: String, val dose: String? = null, val scheduled: String? = null)
+data class DoseReport(
+    val medication: String,
+    val dose: String? = null,
+    val scheduled: String? = null,
+    @SerialName("report_id") val reportId: String? = null,
+)
+
+/** Answer of `POST /device/doses`: [doubleDose] when this dose was already reported (another phone or by voice). */
+@Serializable
+data class DoseReportResult(
+    val duplicate: Boolean = false,
+    @SerialName("double_dose") val doubleDose: Boolean = false,
+    val warning: String? = null,
+)
+
+/**
+ * A vitals alert to speak ("Вера, притисокот ви е 186 на 112. …"). [say] is [text] split into
+ * sentences: the first carries the values, the rest are fixed and already cached.
+ */
+@Serializable
+data class VitalsAlert(
+    val id: Long,
+    @SerialName("class") val kind: String = "",
+    val ts: Long = 0,
+    val say: List<String> = emptyList(),
+    val text: String = "",
+)
+
+/** Answer of `GET /device/alerts`: [latestId] is the newest alert id of any age (to seed a new phone). */
+@Serializable
+data class VitalsAlerts(
+    @SerialName("latest_id") val latestId: Long = 0,
+    val alerts: List<VitalsAlert> = emptyList(),
+)

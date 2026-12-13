@@ -215,9 +215,46 @@ def test_voice_confirmation_marks_the_due_dose():
     assert r["recorded"] == [{"medication": "Амлодипин", "time": "08:00"}]
     day = _at(8).date().isoformat()
     assert doses.taken_recent(repo, DEMO_SENIOR_ID) == [{"medication": "Амлодипин", "scheduled": f"{day}T08:00"}]
-    # Said again: nothing new, the assistant says it is already recorded.
+    # Said again: a possible second dose. Stored for the family, the senior is warned not to take more.
     r = doses.confirm_by_voice(repo, DEMO_SENIOR_ID, None, now=_at(9))
-    assert r["already_taken"] and len(repo.doses_store) == 1
+    assert r["already_taken"] and r["double_dose"] and "втора доза" in r["warning"]
+    assert [d["double"] for d in repo.doses_store] == [False, True]
+    assert len(doses.taken_recent(repo, DEMO_SENIOR_ID)) == 1  # the double does not sync as another dose
+
+
+def test_second_phone_report_is_a_double_dose(client):
+    c, repo = client
+    auth = {"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"}
+    body = {"medication": "Амлодипин", "dose": "5 mg", "scheduled": "2026-12-12T08:00", "report_id": "a"}
+    assert c.post("/device/doses", json=body, headers=auth).json() == {"ok": True, "duplicate": False}
+    # The same press retried (lost answer): not a double.
+    assert c.post("/device/doses", json=body, headers=auth).json() == {"ok": True, "duplicate": True}
+    # An old phone without report_id: never a double.
+    old = {k: v for k, v in body.items() if k != "report_id"}
+    assert "double_dose" not in c.post("/device/doses", json=old, headers=auth).json()
+    # Another press (second phone): warned, and the caregiver gets a red card once, also on retry.
+    r = c.post("/device/doses", json={**body, "report_id": "b"}, headers=auth).json()
+    assert r["double_dose"] and r["warning"].startswith("Внимание! Лекот Амлодипин веќе го земавте денес во ")
+    c.post("/device/doses", json={**body, "report_id": "b"}, headers=auth)
+    d = c.get(f"/caregiver/api/seniors/{DEMO_SENIOR_ID}/doses").json()
+    assert [x["double"] for x in d] == [True, False]
+    assert "повторно потврди" in d[0]["text"] and "Можна двојна доза" in d[0]["text"]
+    assert d[0]["text"].count("Веќе беше потврден во ") == 1
+
+
+def test_voice_double_dose_says_the_warning_not_the_model(monkeypatch):
+    import app.repo as repo_mod
+    from app import pipeline
+    from tests.test_core import FakeProvider
+    repo = FixtureRepo()
+    monkeypatch.setattr(repo_mod, "_repo", repo)
+    repo.record_dose(DEMO_SENIOR_ID, None, "Амлодипин", "5 mg", _at(8).strftime("%Y-%m-%dT%H:%M"), "phone")
+    monkeypatch.setattr(pipeline.doses, "now_local", lambda: _at(9))
+    monkeypatch.setattr(pipeline, "get_provider", lambda name=None: FakeProvider(
+        [("confirm_medication_taken", {"medication": "амлодипин"})], "Одлично, запишано."))
+    out = pipeline.handle_turn(repo, DEMO_SENIOR_ID, None, "Го зедов амлодипинот", device_unlocked=False)
+    assert out["say"].startswith("Внимание! Лекот Амлодипин веќе го земавте денес во ")
+    assert repo.doses_store[-1]["double"] and repo.doses_store[-1]["source"] == "voice"
 
 
 def test_voice_confirmation_by_name_purpose_and_early():

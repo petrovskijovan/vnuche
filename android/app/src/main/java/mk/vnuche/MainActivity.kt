@@ -83,4 +83,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.onResume()
     }
+
+    override fun onStart() {
+        super.onStart()
+        vm.setForeground(true)
+    }
+
+    override fun onStop() {
+        vm.setForeground(false)
+        super.onStop()
+    }
 }

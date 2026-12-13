@@ -133,6 +133,8 @@ def test_voice_endpoint_text_mode(monkeypatch):
     assert r.status_code == 200 and r.json()["say"] == "Сега е 10 часот." and "trace" not in r.json()
     cfg = c.get("/device/config", headers={"Authorization": f"Bearer {DEMO_DEVICE_TOKEN}"}).json()
     assert cfg["senior"]["address_as"] == "баба Веро" and len(cfg["contacts"]) == 4
+    kinds = {u["kind"] for u in cfg["doctor_updates"]}
+    assert kinds == {"lab", "finding", "note"} and all(set(u) == {"id", "kind"} for u in cfg["doctor_updates"])
 
 
 def test_voice_passes_on_screen_phone_contacts_to_llm(monkeypatch):

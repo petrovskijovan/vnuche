@@ -1,4 +1,19 @@
-# Live vitals for the presentation: plan (draft)
+# Live vitals for the presentation: plan (built 2026-12-13)
+
+Status: built as described below, with these differences:
+- Steps and the sleep flag come every 5 min (per-5-min counts), not every minute: the features and the
+  model count steps per 5 minutes.
+- The detector's model view (`detector.thin`) keeps the last reading per 5 min for the watch, per 30 min
+  for SpO2 and per 12 h for the cuff (the cadence it was trained on); the model runs once per 5-minute
+  step, the rules on every 5 s tick. Verified: 1 h of normal stream with the real model gives no alert.
+- Thinning keeps old stream BP at one reading per 30 min (other kinds per 5 min); the 7-day BP chart
+  shows at most one dot per 30 min (the highest), so a spike stays visible.
+- The simulator moved to `backend/app/vitals/sim.py` (the Docker image holds only `backend/`).
+- The phone also speaks hypotension, pulse, oxygen and inactivity alerts (same pattern); a BP trend
+  over days is not spoken. Alerts older than 30 min are never spoken; a phone that has never polled
+  stores the newest id and stays quiet. In the background (app not on screen) the 5-min worker posts a
+  notification instead (values hidden on the lock screen).
+- Hidden key: `Shift+D`, plus a faint "Демо" in the page footer (touch screens).
 
 Goal: during a 30-60 s part of the talk, the audience watches баба Вера's numbers arrive live on
 `/caregiver`, sees her blood pressure climb past the threshold on a growing chart, sees the alert, and

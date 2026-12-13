@@ -13,16 +13,18 @@ Read these before larger work:
 - `hackathon-deployment-plan.pdf`: how judges will see it (live phone, video, emulator link, APK).
 - `sensor-plan.md`: vital-sign sensors (synthetic watch + BP cuff data, rules + HGB model,
   caregiver alerts with values at `/caregiver`). Built; decisions and model comparison inside.
+- `live-vitals-demo-plan.md`: live vitals for the talk (5 s stream in the backend, "Во живо" chart,
+  hidden scenario key, the phone speaks the alert). Built; differences from the plan at the top.
 
 ## Layout
 
 | Folder | What | Status |
 |---|---|---|
 | `recorder/` | Static web app that collects voice recordings of elderly speakers for ASR. Supabase (EU) + Vercel. `export.py` makes a 16 kHz WAV Hugging Face audiofolder. | Live |
-| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/`, `/download`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 83 tests pass |
+| `backend/` | FastAPI: `/voice`, `/tts`, `/device/config`, `/device/vitals`, `/device/alerts`, `/device/doses`, `/pair/code`, `/pair`, `/health`, `/`, `/download`, `/doctor`, `/caregiver`. Pipeline: emergency regex, LLM with tools, locked-screen check, grounding check, encrypted audit log. | Works with Supabase (schema `vnuche`) or fixtures; 99 tests pass |
 | `android/` | Kotlin + Jetpack Compose launcher, package `mk.vnuche`. | Builds and runs on emulator |
 | `web/` | Holds only `hackathon-deployment-plan.pdf`. The caregiver page and doctor panel live in the backend (`/caregiver`, `/doctor`). | No code |
-| `ml/` | `ml/sensors/`: synthetic vitals generator, model training/comparison, replay to the backend. ASR fine-tuning not started. | Sensors built |
+| `ml/` | `ml/sensors/`: model training/comparison, replay to the backend (the generator is in `backend/app/vitals/sim.py`). ASR fine-tuning not started. | Sensors built |
 
 ## Backend
 
@@ -89,9 +91,29 @@ Read these before larger work:
   (amber when > 30 min late), plus a "Лекови денес" box above the sensors: one chip per reminder
   time today (taken / late / not confirmed 30+ min after / still to come), matched by medicine name
   and scheduled time. Doctor PDFs sit right under it ("Ново" for 24 h, toast when one is published).
+  Double doses (`doses.report_double`): a dose confirmed again (another phone's "Го зедов" with a new
+  `report_id`, or "го зедов" by voice when everything due is taken) is stored as `events` kind
+  `med_double` (payload has `first_ts`), shown on `/caregiver` as a red "Двојна доза?" card + toast
+  (and a red chip), never counted as taken. The senior gets a fixed warning ("Ова е втора доза. Не
+  земајте повеќе денес. Го известив семејството."): by voice the pipeline says it instead of the model's
+  answer; from a phone `DoseReportWorker` posts `DoubleDoseNotification`. A retry (same `report_id`)
+  and old phones without `report_id` never count as a double.
   Demo: `backend/.venv/Scripts/python ml/sensors/replay.py --scenario hypertension` (also hypotension,
   tachycardia, bradycardia, desaturation, inactivity, bp_drift, none; `--url`, `--duration`). It wipes
   her vitals first: allowed on fixtures or with `VITALS_DEMO_RESET=1`. No sensor ever marks a dose taken.
+  Live demo (`live-vitals-demo-plan.md`, `VITALS_DEMO_STREAM=1`, on in `render.yaml`): `app/vitals/stream.py`
+  runs in the backend and stores her simulated pulse and BP every 5 s (SpO2 30 s, steps 5 min, source
+  `stream`), backfills 30 days and any gap on start, thins its readings older than 2 h every 10 min, and
+  runs the detector on each tick (model on a thinned view, once per 5 min). `/caregiver` opens on
+  "Во живо" (last 15 min, `GET .../vitals/live?after=`, 2 s poll); `Shift+D` or the faint footer
+  "Демо" calls `POST /caregiver/api/demo/scenario` (404 without the flag): BP ramps to ~186/112 in 30 s,
+  holds 2 min, recovers in 2 min; the hypertension cooldown is cleared so rehearsals repeat. The phone
+  polls `GET /device/alerts` every 5 s on screen (`vitals/VitalsAlerts.kt`), opens the chat, speaks
+  "Вера, притисокот ви е 186 на 112. Седнете и одморете. Ја известив Марија. Сакате да ѝ се јавам?"
+  (fixed sentences prefetched from `alert_phrases` in `/device/config`) and "да" calls the first
+  emergency contact; in the background the 5-min worker posts a notification. `get_vitals` returns
+  `last_hour` ("како ми беше притисокот изминатиот час?"). Don't run `replay.py` while the stream is on.
+  The simulator lives in `backend/app/vitals/sim.py` (`ml/sensors/sim.py` re-exports it).
 - Homepage `/` (`app/static/home.html`): guides judges to `/download`, `/doctor`, `/caregiver`, `/docs`.
 - The assistant reads only the newest result (user decision, `healthdata.VOICE_RESULTS`): the newest lab
   panel with values (plus any newer in-person-only panel) and the newest finding; older ones are on `/caregiver`.
@@ -158,6 +180,10 @@ Read these before larger work:
   because periodic work has a 15-min floor; Doze can defer runs). It re-arms dose reminders and posts
   "Нова терапија од лекарот" for medicines not in `TherapyStore`'s seen set (key name|dose|times; the
   first run only seeds). Names hidden on the lock screen. Started in `VnucheApp.onCreate`.
+  The same run (and each config load in the app) posts "Ново од лекарот" (`DoctorUpdateNotifications`)
+  for `doctor_updates` ids in `/device/config` it has not seen: lab panels, findings, notes and
+  standalone PDFs published in the last 30 days (`repo.doctor_updates`; a PDF attached to a result
+  counts with the result). Only the kind is shown, never values; bare notice on the lock screen.
 - Dose alarms: a late alarm (no exact-alarm access) also fires doses that fell due in the last 60 min.
   Nothing in the app asks for exact-alarm access yet, so on API 34+ reminders can be minutes late.
 - Demo APK: `./gradlew assembleDemo -PvnucheDemoApiUrl=https://...` (demo token, never dials 194).

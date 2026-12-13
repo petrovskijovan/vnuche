@@ -59,7 +59,9 @@ TOOLS: list[Tool] = [
          _obj({"test": _OPT_STR}, ["test"])),
     Tool("get_vitals", "data",
          "Get the latest blood pressure, pulse and blood oxygen measured by the watch and the "
-         "blood-pressure cuff, with 7-day averages. Use for 'колку ми е притисокот', 'пулсот', 'кислородот'.",
+         "blood-pressure cuff, with 7-day averages, plus `last_hour`: a summary of the last 60 minutes "
+         "(BP latest/highest/lowest, pulse average, lowest oxygen, any alert with its time). Use for "
+         "'колку ми е притисокот', 'пулсот', 'кислородот', and for 'како ми беше притисокот изминатиот час'.",
          _obj({}, [])),
     Tool("get_latest_findings", "data",
          "Get the newest published specialist finding (ultrasound, X-ray, ECG...) with the doctor's status "
@@ -79,7 +81,9 @@ TOOLS: list[Tool] = [
          "Record that the senior took their medicine ('го зедов лекот', 'ги испив таблетите', 'го зедов "
          "амлодипинот'). It marks today's scheduled dose as taken on every phone and for the family. "
          "`medication` is the name or purpose if said ('амлодипин', 'за притисок'), else null. The result "
-         "lists which medicines and times were recorded, or `already_taken` when they were confirmed before.",
+         "lists which medicines and times were recorded, or `already_taken` when they were confirmed before. "
+         "Confirmed again means a possible second dose: then `double_dose` is true, the family is told, and "
+         "the answer must be the `warning` text exactly.",
          _obj({"medication": _OPT_STR}, ["medication"])),
     # ---- public information from the internet (server; no health data leaves) ----
     Tool("get_weather", "info",

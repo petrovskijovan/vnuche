@@ -18,7 +18,7 @@ the caregiver sees the alert, with values, on a web page within seconds.
 | 4 | Thresholds | Standard published ones (see `backend/app/vitals/rules.py` for sources). |
 | 5 | Model | Compare several, defend the choice: **HistGradientBoosting** (below). |
 | 6 | Where it runs | Backend, CPU. |
-| 7, 8 | Medication from sensors / patient's phone | **No.** Taking a pill is only self-reported (the "Ги испив" button or voice). No sensor ever marks a dose taken, and no gesture detection. The phone does not react to vitals; only the caregiver is alerted. A rising BP trend over days is still an alert, as a vitals pattern, not as a medication claim. |
+| 7, 8 | Medication from sensors / patient's phone | **No.** Taking a pill is only self-reported (the "Ги испив" button or voice). No sensor ever marks a dose taken, and no gesture detection. ~~The phone does not react to vitals; only the caregiver is alerted.~~ Reversed 2026-12-13 (`live-vitals-demo-plan.md`): the phone speaks an acute alert itself ("Вера, притисокот ви е 186 на 112. …") and offers to call the caregiver. A rising BP trend over days is still an alert, as a vitals pattern, not as a medication claim. |
 | 9 | How the caregiver gets the alert | Web page served by the backend at `/caregiver`, live (polls every 3 s). FCM later. |
 | 10 | Values in the alert | **Yes**, e.g. "Висок притисок кај Вера Стојановска: 186/112 во 14:05." The `events` row (for a future push) carries only the alert id and class. |
 
@@ -96,8 +96,13 @@ Backend (`backend/app/`):
   adds the demo caregiver Марија.
 - `vitals/model.joblib`: the trained model (scikit-learn pinned to 1.9.1 in requirements).
 - `tests/test_vitals.py`: features, rules, ingest, cooldown, caregiver login and access.
+- Live demo (`live-vitals-demo-plan.md`, `VITALS_DEMO_STREAM=1`): `vitals/stream.py` streams her watch
+  and cuff every 5 s inside the backend, `/caregiver` gets a "Во живо" chart and a hidden scenario key,
+  `GET /device/alerts` lets the phone speak alerts, `get_vitals` gains `last_hour`.
+  Tests: `tests/test_live_vitals.py`.
 
-ML (`ml/sensors/`): `sim.py`, `make_dataset.py`, `train.py`, `replay.py`, `report.md`, `data/`.
+ML (`ml/sensors/`): `make_dataset.py`, `train.py`, `replay.py`, `report.md`, `data/`. The simulator
+moved to `backend/app/vitals/sim.py` (the backend backfills with it); `ml/sensors/sim.py` re-exports it.
 
 ## Demo
 

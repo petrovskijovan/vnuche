@@ -125,6 +125,10 @@
   .alert.dose.fresh { animation: slidein .5s cubic-bezier(.2,.9,.3,1.2), glowg 1.6s ease .5s 2; }
   @keyframes glowg { 50% { box-shadow: 0 0 0 5px rgba(47,163,116,.3); } }
   .toast.dose { border-left-color: var(--green-light); }
+  /* the same dose confirmed twice: possible double dose, red like a serious alert */
+  .alert.dose.double { background: var(--red-tint); border-left-color: var(--red); }
+  .alert.dose.double .sev { color: var(--red); }
+  .alert.dose.double.fresh { animation: slidein .5s cubic-bezier(.2,.9,.3,1.2), glow 1.6s ease .5s 2; }
   .note { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
   /* toast for a newly arrived alert */
   .toast { position: fixed; top: 16px; left: 50%; transform: translate(-50%, -140%); z-index: 20; max-width: min(560px, calc(100vw - 24px));
@@ -207,6 +211,7 @@
   .slot.late { background: var(--amber-tint); border-color: var(--amber-tint); color: #8A5A00; font-weight: 600; }
   .slot.missed { border-color: var(--amber-mark); color: #8A5A00; }
   .slot.due { color: var(--muted); }
+  .slot.double { background: var(--red-tint); border-color: var(--red); color: var(--red); font-weight: 700; }
   .docbox #docs { margin-top: 6px; }
   .doc .newb { flex: none; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px;
                background: var(--green-light); color: #fff; }
@@ -220,6 +225,29 @@
   .docs-older { margin-top: 6px; }
   .docs-older > .doc:first-of-type { margin-top: 6px; }
   details summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; margin-top: 8px; width: max-content; }
+  /* "Во живо" (live demo): two plots that grow every few seconds and scroll left */
+  .seg button.live-on { display: inline-flex; align-items: center; gap: 6px; }
+  .seg button .dotlive { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: blink 1.4s infinite; }
+  .lplot { position: relative; margin-top: 6px; }
+  .lplot svg { display: block; width: 100%; overflow: hidden; }
+  .lplot svg text { font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .lplot .mover { transition: transform 1.9s linear; }
+  .lplot .pop { animation: pop .5s cubic-bezier(.2,.9,.3,1.4); transform-box: fill-box; transform-origin: center; }
+  @keyframes pop { from { transform: scale(0); opacity: 0; } }
+  .lplot .head { animation: halo 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes halo { from { transform: scale(1); opacity: .55; } to { transform: scale(2.6); opacity: 0; } }
+  .livehead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .livehead h3 { margin: 0; font-size: 18px; }
+  .livehead .nowval { margin-left: auto; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; transition: color .3s; }
+  .livehead .nowval.high { color: var(--red); }
+  .tile.bump .val { animation: bump .7s ease; }
+  @keyframes bump { 30% { transform: scale(1.06); color: var(--green); } }
+  .tile.serious.bump .val { animation: bumpr .7s ease; }
+  @keyframes bumpr { 30% { transform: scale(1.08); color: var(--red); } }
+  .tile .val { transform-origin: left center; }
+  footer.demo { max-width: 1480px; margin: 0 auto; padding: 0 28px 18px; text-align: right; }
+  footer.demo button { border: 0; background: none; color: var(--line); font-size: 12px; cursor: pointer; padding: 4px; }
+  footer.demo button:hover { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -252,7 +280,7 @@
         </div>
         <div class="spacer"></div>
         <div class="seg" id="range" role="group" aria-label="Период">
-          <button data-d="1">24 часа</button><button data-d="3">3 дена</button><button data-d="7" class="on">7 дена</button><button data-d="14">14 дена</button>
+          <button data-d="live" id="liveBtn" class="live-on" hidden><span class="dotlive" aria-hidden="true"></span>Во живо</button><button data-d="1">24 часа</button><button data-d="3">3 дена</button><button data-d="7" class="on">7 дена</button><button data-d="14">14 дена</button>
         </div>
       </div>
       <div class="overview" id="overview" aria-label="Преглед"></div>
@@ -265,6 +293,20 @@
       <h3 class="subhead">Сензори · сега</h3>
       <div class="tiles" id="tiles"></div>
     </section>
+    <div class="charts" id="liveWrap" hidden>
+      <section class="card chart" id="liveCard" aria-label="Во живо: притисок и пулс, последни 15 минути">
+        <div class="livehead"><h3>Крвен притисок <span class="muted" style="font-weight:500">(mmHg) · во живо</span></h3>
+          <span class="nowval" id="lbpNow">–</span></div>
+        <div class="sub"><span class="key"><i class="dot" style="background:var(--series-1)"></i>горен (систолен)</span><span class="key"><i class="dot" style="background:var(--series-2)"></i>долен (дијастолен)</span>
+          <span class="key"><i class="dash"></i>прагови 180 и 110</span><span class="muted">последни 15 минути</span></div>
+        <div class="lplot" id="lbp"></div>
+        <div class="livehead" style="margin-top:14px"><h3>Пулс <span class="muted" style="font-weight:500">(удари/мин) · во живо</span></h3>
+          <span class="nowval" id="lhrNow">–</span></div>
+        <div class="sub"><span class="key"><i class="ln" style="border-color:var(--series-1)"></i>пулс</span>
+          <span class="key"><i class="dash"></i>прагови 40 и 120</span></div>
+        <div class="lplot" id="lhr"></div>
+      </section>
+    </div>
     <div class="charts" id="charts"></div>
     <section class="card health-card" id="health" aria-label="Резултати од лекарот">
       <h2>Резултати од лекарот</h2>
@@ -280,6 +322,8 @@
       <b>Ова не е медицинска дијагноза.</b> Ако нешто ве загрижува, јавете ѝ се или јавете се на лекарот.</p>
   </aside>
 </main>
+
+<footer class="demo" id="demoFoot" hidden><button id="demoBtn" title="Демо сценарио">Демо</button></footer>
 
 <div class="toast" id="toast" role="alert" hidden></div>
 
@@ -310,6 +354,7 @@ const HOUR = 3600e3;
 
 let docs = [], olderOpen = false, health = null, firstDocs = true;
 let senior = null, days = 7, lastAlertId = 0, alerts = [], data = null, firstLoad = true;
+let demo = false, live = false;  // live: the "Во живо" view (only when the demo stream is on)
 let lastDoseId = 0, doses = [], firstDoses = true;
 const freshDoses = new Set(); // doses that arrived while the page was open (animate once)
 const freshIds = new Set();   // alerts that arrived while the page was open (animate once)
@@ -327,7 +372,7 @@ function showLogin() {
   $("app").hidden = true; $("loginBox").hidden = false; $("logout").hidden = true; $("who").textContent = "";
   $("pw").focus();
 }
-function stopTimers() { clearInterval(window._t1); clearInterval(window._t2); clearInterval(window._t3); }
+function stopTimers() { clearInterval(window._t1); clearInterval(window._t2); clearInterval(window._t3); stopLive(); }
 
 $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("loginErr").textContent = "";
@@ -345,8 +390,10 @@ $("loginForm").onsubmit = async e => {
 };
 $("logout").onclick = async () => { await fetch("/caregiver/api/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}); showLogin(); };
 $("range").onclick = e => {
-  const d = e.target.dataset.d; if (!d) return;
-  days = +d; [...$("range").children].forEach(b => b.classList.toggle("on", b === e.target)); loadVitals();
+  const b = e.target.closest("button"), d = b && b.dataset.d; if (!d) return;
+  live = d === "live"; if (!live) days = +d;
+  [...$("range").children].forEach(x => x.classList.toggle("on", x === b));
+  applyMode(); loadVitals();
 };
 
 async function start() {
@@ -358,6 +405,9 @@ async function start() {
   if (!senior) { $("pname").textContent = "Нема поврзани лица"; return; }
   $("pname").textContent = senior.display_name;
   $("avatar").textContent = senior.display_name.trim()[0] || "";
+  demo = !!me.demo; live = demo; if (live) days = 1;
+  $("liveBtn").hidden = !demo; $("demoFoot").hidden = !demo;
+  [...$("range").children].forEach(x => x.classList.toggle("on", live ? x.dataset.d === "live" : x.dataset.d === String(days)));
   lastAlertId = 0; alerts = []; firstLoad = true; freshIds.clear();
   lastDoseId = 0; doses = []; firstDoses = true; freshDoses.clear();
   olderOpen = false; docs = []; firstDocs = true;
@@ -366,6 +416,7 @@ async function start() {
   window._t1 = setInterval(() => { loadAlerts(); loadDoses(); }, 3000);
   window._t2 = setInterval(() => { loadVitals(); loadDocs(); }, 15000);
   window._t3 = setInterval(loadHealth, 60000);
+  applyMode();
 }
 
 // ---------------------------------------------------------------- health results + overview
@@ -504,7 +555,8 @@ function todayIso() { const p = sk(Date.now()); return `${p.y}-${String(p.mo).pa
 
 function todaySlots() {
   const t0 = skopjeMidnight(Date.now()), today = todayIso(), nowHm = fmtTime.format(Date.now());
-  const taken = doses.filter(d => d.ts >= t0);
+  const taken = doses.filter(d => d.ts >= t0 && !d.double);
+  const doubles = doses.filter(d => d.ts >= t0 && d.double);
   const meds = (health && health.medications) || [];
   const used = new Set(), slots = [];
   for (const m of meds) for (const time of m.times) {
@@ -513,8 +565,9 @@ function todaySlots() {
     if (d) used.add(d.id);
     const [h, mi] = time.split(":").map(Number), [nh, nm] = nowHm.split(":").map(Number);
     const overdue = nh * 60 + nm - (h * 60 + mi) > 30;
-    const cls = d ? (d.late_minutes != null ? "late" : "taken") : overdue ? "missed" : "due";
-    const what = d ? `✓ ${fmtTime.format(d.ts)}` : overdue ? "не е потврден" : "следува";
+    const twice = d && doubles.some(x => x.medication === m.name && x.scheduled === d.scheduled);
+    const cls = twice ? "double" : d ? (d.late_minutes != null ? "late" : "taken") : overdue ? "missed" : "due";
+    const what = d ? `✓ ${fmtTime.format(d.ts)}${twice ? " · двапати!" : ""}` : overdue ? "не е потврден" : "следува";
     slots.push({ time, name: m.name, cls, what });
   }
   for (const d of taken) if (!used.has(d.id))  // voice "го зедов" or a dose time the doctor has since changed
@@ -526,9 +579,9 @@ function todaySlots() {
 // Therapy list: today's chips for one medicine, plus when it was last taken before today.
 function medSlots(m) {
   const mine = todaySlots().slots.filter(s => s.name === m.name);
-  const t0 = skopjeMidnight(Date.now()), prev = doses.find(d => d.medication === m.name && d.ts < t0);
+  const t0 = skopjeMidnight(Date.now()), prev = doses.find(d => d.medication === m.name && d.ts < t0 && !d.double);
   const chips = mine.map(s => `<span class="slot ${s.cls}">${s.extra ? "" : esc(s.time) + " · "}${s.what}</span>`).join("");
-  const before = !mine.some(s => s.cls === "taken" || s.cls === "late") && prev
+  const before = !mine.some(s => s.cls === "taken" || s.cls === "late" || s.cls === "double") && prev
     ? `<span class="slot due">последно земен ${esc(fmtFull.format(prev.ts))}</span>` : "";
   return chips || before ? `<div class="slots">${chips}${before}</div>` : "";
 }
@@ -593,7 +646,7 @@ async function loadAlerts() {
 // Medicines the senior confirmed ("Го зедов" on the phone or by voice): green cards in the same feed.
 const DOSE_ICON = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="m5.8 10.3 2.8 2.8 5.6-5.8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const DOSE_SOURCE = { phone: "копче на телефонот", voice: "со глас" };
-function dosesToday() { const t0 = skopjeMidnight(Date.now()); return doses.filter(d => d.ts >= t0).length; }
+function dosesToday() { const t0 = skopjeMidnight(Date.now()); return doses.filter(d => d.ts >= t0 && !d.double).length; }
 
 async function loadDoses() {
   if (!senior) return;
@@ -607,11 +660,18 @@ async function loadDoses() {
   if (!wasFirst) fresh.forEach(d => freshDoses.add(d.id));
   doses = [...fresh, ...doses].sort((a, b) => b.ts - a.ts || b.id - a.id).slice(0, 200);
   renderAlerts();
-  if (!wasFirst && fresh.length) { showDoseToast(fresh[0]); renderMeds(true); }
+  if (!wasFirst && fresh.length) { showDoseToast(fresh.find(d => d.double) || fresh[0]); renderMeds(true); }
   setTimeout(() => fresh.forEach(d => freshDoses.delete(d.id)), 6000);
 }
 
 function doseCard(d) {
+  if (d.double) return `<article class="alert dose double ${freshDoses.has(d.id) ? "fresh" : ""}" id="dose-${+d.id}">
+    <div class="top"><span class="sev">${ICON.serious}Двојна доза?</span>
+      <span class="when">${esc(fmtFull.format(d.ts))}</span></div>
+    <div class="title">${esc(d.medication || "Лек")}${d.dose ? ` · ${esc(d.dose)}` : ""}</div>
+    <div class="text">${esc(d.text)}</div>
+    <div class="meta"><span class="badge">${esc(DOSE_SOURCE[d.source] || d.source)}</span></div>
+  </article>`;
   const late = d.late_minutes != null;
   const lateTxt = late ? `${Math.floor(d.late_minutes / 60) ? Math.floor(d.late_minutes / 60) + " ч " : ""}${d.late_minutes % 60} мин доцна` : "";
   return `<article class="alert dose ${late ? "late" : ""} ${freshDoses.has(d.id) ? "fresh" : ""}" id="dose-${+d.id}">
@@ -626,8 +686,11 @@ function doseCard(d) {
 
 function showDoseToast(d) {
   const t = $("toast");
-  t.className = "toast dose";
-  t.innerHTML = `<span style="color:var(--green-light)">${DOSE_ICON.replace(/18/g, "26")}</span>
+  t.className = d.double ? "toast" : "toast dose";  // plain toast is red-edged
+  t.innerHTML = d.double
+    ? `<span style="color:var(--red)">${ICON.serious.replace(/18/g, "26")}</span>
+    <div><b>Можна двојна доза${d.medication ? ": " + esc(d.medication) : ""}</b><div class="tt">${esc(d.text)}</div></div>`
+    : `<span style="color:var(--green-light)">${DOSE_ICON.replace(/18/g, "26")}</span>
     <div><b>Земен лек${d.medication ? ": " + esc(d.medication) : ""}</b><div class="tt">${esc(d.text)}</div></div>`;
   t.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add("show")));
@@ -898,8 +961,163 @@ function drawChart(c) {
   }</tbody></table>` : '<div class="empty">Нема податоци.</div>';
 }
 
+// ---------------------------------------------------------------- "Во живо" (live demo stream)
+// Raw readings of the last 15 minutes, polled every 2 s. Each plot is built once; new points are
+// appended (and pop in), the lines extend, and the whole data group slides left with a CSS
+// transition, so nothing is redrawn from scratch. Y scales are fixed so old points never move.
+const LIVE_WINDOW = 15 * 60e3;
+const LIVE_PLOTS = {
+  lbp: { lo: 50, hi: 200, ticks: [60, 90, 120, 150, 180], refs: [180, 110], classes: ["hypertension", "hypotension"] },
+  lhr: { lo: 40, hi: 140, ticks: [40, 60, 80, 100, 120, 140], refs: [40, 120], classes: ["tachycardia", "bradycardia"] },
+};
+let liveData = { hr: [], bp: [], spo2: [] }, liveAfter = null, liveTimer = null, liveBusy = false, liveNow = Date.now();
+const livePlots = {};  // id -> { svg, mover, x, y, tRef, pw, ... }
+
+function applyMode() {
+  $("charts").hidden = live; $("liveWrap").hidden = !live;
+  if (live) startLive(); else stopLive();
+}
+function startLive() {
+  if (liveTimer) return;
+  liveData = { hr: [], bp: [], spo2: [] }; liveAfter = null;
+  for (const id in livePlots) delete livePlots[id];
+  pollLive(); liveTimer = setInterval(pollLive, 2000);
+}
+function stopLive() { clearInterval(liveTimer); liveTimer = null; }
+
+async function pollLive() {
+  if (!senior || liveBusy) return;
+  liveBusy = true;
+  let r;
+  try { r = await api(`/seniors/${senior.id}/vitals/live` + (liveAfter != null ? `?after=${liveAfter}` : "")); }
+  catch { liveBusy = false; return; }
+  liveBusy = false;
+  if (!live) return;
+  liveNow = r.now;
+  const cut = r.now - LIVE_WINDOW;
+  for (const k of ["hr", "bp", "spo2"]) liveData[k] = [...liveData[k], ...r[k]].filter(p => p[0] >= cut);
+  const newest = Math.max(liveAfter || 0, ...["hr", "bp", "spo2"].flatMap(k => r[k].map(p => p[0])));
+  if (newest > 0) liveAfter = newest;
+  liveTiles();
+  drawLive("lbp", r.bp.length); drawLive("lhr", r.hr.length);
+}
+
+// The sensor tiles follow the stream: new values flash briefly and say "сега".
+function liveTiles() {
+  if (!data) return;
+  const hr = liveData.hr.at(-1), bp = liveData.bp.at(-1), o = liveData.spo2.at(-1), n = data.now, changed = [];
+  if (hr && (hr[0] !== n.hr_at)) { if (hr[1] !== n.hr) changed.push(0); n.hr = hr[1]; n.hr_at = hr[0]; }
+  if (bp && (bp[0] !== n.bp_at)) { if (bp[1] !== n.sys || bp[2] !== n.dia) changed.push(1); n.sys = bp[1]; n.dia = bp[2]; n.bp_at = bp[0]; }
+  if (o && (o[0] !== n.spo2_at)) { if (o[1] !== n.spo2) changed.push(2); n.spo2 = o[1]; n.spo2_at = o[0]; }
+  renderTiles();
+  const tiles = $("tiles").children;
+  for (const i of changed) if (tiles[i]) { tiles[i].classList.add("bump"); }
+  $("lbpNow").textContent = bp ? `${num(bp[1])}/${num(bp[2])}` : "–";
+  $("lbpNow").classList.toggle("high", !!bp && (bp[1] >= 180 || bp[2] >= 110));
+  $("lhrNow").textContent = hr ? num(hr[1]) : "–";
+  $("lhrNow").classList.toggle("high", !!hr && (hr[1] > 120 || hr[1] < 40));
+}
+
+const SVGNS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs, cls) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (cls) e.setAttribute("class", cls);
+  return e;
+}
+
+function buildLive(id) {
+  const box = $(id), cfg = LIVE_PLOTS[id];
+  const W = Math.max(280, box.clientWidth || 800), Hh = W < 520 ? 160 : 190, m = { l: 40, r: 40, t: 12, b: 24 };
+  const pw = W - m.l - m.r, ph = Hh - m.t - m.b, tRef = liveNow - LIVE_WINDOW;
+  const x = t => (t - tRef) / LIVE_WINDOW * pw;  // in mover coordinates
+  const y = v => m.t + (1 - (Math.max(cfg.lo, Math.min(cfg.hi, v)) - cfg.lo) / (cfg.hi - cfg.lo)) * ph;
+  let s = `<defs><clipPath id="clip-${id}"><rect x="${m.l}" y="0" width="${pw}" height="${Hh}"/></clipPath></defs>`;
+  for (const v of cfg.ticks) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (const v of cfg.refs) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4" opacity=".75"/><text x="${W - m.r + 6}" y="${y(v) + 4}">${v}</text>`;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Hh - m.b}" y2="${Hh - m.b}" stroke="var(--axis)"/>`;
+  s += `<g clip-path="url(#clip-${id})"><g class="mover"><g class="xt"></g><g class="marks"></g><path class="l1" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>` +
+       (id === "lbp" ? `<path class="l2" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>` : "") +
+       `<g class="dots"></g><g class="headg"></g></g></g>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" height="${Hh}" role="img"></svg>`;
+  const svg = box.firstChild; svg.innerHTML = s;
+  const p = { svg, W, Hh, m, pw, x, y, tRef, mover: svg.querySelector(".mover"), dots: svg.querySelector(".dots"),
+              xt: svg.querySelector(".xt"), marks: svg.querySelector(".marks"), headg: svg.querySelector(".headg"),
+              ticks: new Set(), markIds: new Set(), lastDot: -Infinity };
+  livePlots[id] = p;
+  return p;
+}
+
+function drawLive(id, added) {
+  let p = livePlots[id];
+  const box = $(id);
+  // rebuilt when the width changes, and every 2 h so x coordinates stay small
+  if (!p || (box.clientWidth && Math.abs(box.clientWidth - p.W) > 2) || liveNow - p.tRef > 2 * HOUR) { p = buildLive(id); added = Infinity; }
+  const rows = id === "lbp" ? liveData.bp : liveData.hr, cut = liveNow - LIVE_WINDOW;
+  // slide: the window's left edge (now - 15 min) sits on the plot's left edge
+  const shift = p.m.l - p.x(cut);
+  p.mover.style.transform = `translateX(${shift.toFixed(1)}px)`;
+  if (added === Infinity) { p.mover.style.transition = "none"; void p.mover.getBoundingClientRect(); p.mover.style.transition = ""; }
+  // lines extend (path rebuilt from the kept points: cheap, and the element stays)
+  const path = k => rows.map((r, i) => (i && r[0] - rows[i - 1][0] <= 60e3 ? "L" : "M") + p.x(r[0]).toFixed(1) + "," + p.y(r[k]).toFixed(1)).join("");
+  p.svg.querySelector(".l1").setAttribute("d", path(1));
+  if (id === "lbp") p.svg.querySelector(".l2").setAttribute("d", path(2));
+  // new BP dots pop in; points that left the window are dropped
+  if (id === "lbp") {
+    for (const r of rows) if (r[0] > p.lastDot) {
+      p.dots.appendChild(svgEl("circle", { cx: p.x(r[0]).toFixed(1), cy: p.y(r[1]).toFixed(1), r: 3.6, fill: "var(--series-1)", stroke: "#fff", "stroke-width": 1.2, "data-t": r[0] }, "pop"));
+      p.dots.appendChild(svgEl("circle", { cx: p.x(r[0]).toFixed(1), cy: p.y(r[2]).toFixed(1), r: 3.6, fill: "var(--series-2)", stroke: "#fff", "stroke-width": 1.2, "data-t": r[0] }, "pop"));
+    }
+    [...p.dots.children].forEach(c => { if (+c.dataset.t < cut - 5e3) c.remove(); });
+  }
+  if (rows.length) p.lastDot = rows[rows.length - 1][0];
+  // the newest point pulses
+  p.headg.innerHTML = "";
+  const last = rows[rows.length - 1];
+  if (last) {
+    const col = "var(--series-1)";
+    p.headg.appendChild(svgEl("circle", { cx: p.x(last[0]), cy: p.y(last[1]), r: 5, fill: "none", stroke: col, "stroke-width": 2 }, "head"));
+    p.headg.appendChild(svgEl("circle", { cx: p.x(last[0]), cy: p.y(last[1]), r: 4.5, fill: col, stroke: "#fff", "stroke-width": 1.5 }));
+  }
+  // minute ticks along the bottom, created as time passes
+  for (let t = Math.ceil(cut / 60e3) * 60e3; t <= liveNow + 60e3; t += 60e3) if (!p.ticks.has(t)) {
+    p.ticks.add(t);
+    const g = svgEl("g", { "data-t": t });
+    g.appendChild(svgEl("line", { x1: p.x(t), x2: p.x(t), y1: p.m.t, y2: p.Hh - p.m.b, stroke: "var(--grid)" }));
+    if (Math.round(t / 60e3) % 3 === 0) { const tx = svgEl("text", { x: p.x(t), y: p.Hh - 7, "text-anchor": "middle" }); tx.textContent = fmtTime.format(t); g.appendChild(tx); }
+    p.xt.appendChild(g);
+  }
+  [...p.xt.children].forEach(g => { if (+g.dataset.t < cut - 120e3) { p.ticks.delete(+g.dataset.t); g.remove(); } });
+  // alert markers at the alert time (red dashed line + triangle)
+  for (const a of alerts) if (LIVE_PLOTS[id].classes.includes(a.class) && a.ts >= cut && !p.markIds.has(a.id)) {
+    p.markIds.add(a.id);
+    const ax = p.x(a.ts), g = svgEl("g", {}, "mk fresh");
+    g.appendChild(svgEl("line", { x1: ax, x2: ax, y1: p.m.t, y2: p.Hh - p.m.b, stroke: "var(--red)", "stroke-width": 2, "stroke-dasharray": "4 3" }, "vline"));
+    g.appendChild(svgEl("path", { d: `M${ax},${p.m.t + 12} l7,-12 h-14z`, fill: "var(--red)", stroke: "#fff", "stroke-width": 1.5 }));
+    p.marks.appendChild(g);
+  }
+  p.svg.setAttribute("aria-label", id === "lbp"
+    ? (last ? `Крвен притисок во живо: последно ${num(last[1])}/${num(last[2])} mmHg` : "Крвен притисок во живо: нема податоци")
+    : (last ? `Пулс во живо: последно ${num(last[1])} удари во минута` : "Пулс во живо: нема податоци"));
+}
+
+// The hidden key: Shift+D (or the faint "Демо" in the footer) starts the hypertension scenario.
+async function demoScenario() {
+  if (!demo) return;
+  try { await api("/demo/scenario", { method: "POST" }); } catch { /* nothing on screen */ }
+}
+document.addEventListener("keydown", e => {
+  if (!demo || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+  if (e.code !== "KeyD" || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+  e.preventDefault(); demoScenario();
+});
+$("demoBtn").onclick = demoScenario;
+
 let rz;
-window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data) renderCharts(); }, 120); });
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => {
+  if (data) renderCharts();
+  if (live) { drawLive("lbp", 0); drawLive("lhr", 0); }
+}, 120); });
 start();
 </script>
 </body>

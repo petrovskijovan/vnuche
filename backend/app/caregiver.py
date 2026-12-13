@@ -126,7 +126,46 @@ def me(caregiver_id: str = Depends(require_caregiver)):
         raise HTTPException(401, "not logged in")
     return {"display_name": cg["display_name"],
             "seniors": [{"id": str(s["id"]), "display_name": s["display_name"]}
-                        for s in repo.caregiver_seniors(caregiver_id)]}
+                        for s in repo.caregiver_seniors(caregiver_id)],
+            # live chart and the hidden scenario key (Shift+D) only with the demo stream on
+            "demo": settings.vitals_demo_stream}
+
+
+# ------------------------------------------------------------------ live demo (live-vitals-demo-plan.md)
+
+LIVE_WINDOW_S = 15 * 60
+
+
+@router.post("/caregiver/api/demo/scenario")
+def demo_scenario(caregiver_id: str = Depends(require_caregiver)):
+    """The hidden key: BP of the demo senior climbs to ~186/112 (app/vitals/stream.py). Only with
+    VITALS_DEMO_STREAM=1 (404 otherwise). Pressing again during a run does nothing."""
+    from app.vitals import stream
+    st = stream.get() if settings.vitals_demo_stream else None
+    if st is None:
+        raise HTTPException(404, "not found")
+    _senior(caregiver_id, st.senior_id)
+    started = st.start_scenario()
+    return {"started": started, "running": True}
+
+
+@router.get("/caregiver/api/seniors/{senior_id}/vitals/live")
+def vitals_live(senior_id: str, after: int | None = Query(None, ge=0),
+                caregiver_id: str = Depends(require_caregiver)):
+    """Raw pulse, BP and SpO2 readings of the last 15 minutes, or only those newer than `after`
+    (epoch ms), for the growing "Во живо" chart."""
+    _senior(caregiver_id, senior_id)
+    repo = get_repo()
+    repo.log_caregiver_view(caregiver_id, senior_id, "vitals_live")
+    t1 = time.time()
+    t0 = t1 - LIVE_WINDOW_S if after is None else max(t1 - LIVE_WINDOW_S, after / 1000)
+    s = repo.vitals(senior_id, t0, t1, ("hr", "sys", "dia", "spo2"))
+    ms = lambda t: int(round(t * 1000))  # noqa: E731
+    newer = lambda t: after is None or ms(t) > after  # noqa: E731  (ms rounding must not repeat a point)
+    pts = lambda kind: [[ms(t), float(v)] for t, v in zip(*s[kind]) if newer(t)] if kind in s else []  # noqa: E731
+    dia = dict(zip(s["dia"][0].tolist(), s["dia"][1].tolist())) if "dia" in s else {}
+    bp = [[ms(t), float(v), float(dia[t])] for t, v in zip(*s["sys"]) if t in dia and newer(t)] if "sys" in s else []
+    return {"now": ms(t1), "window_ms": LIVE_WINDOW_S * 1000, "hr": pts("hr"), "bp": bp, "spo2": pts("spo2")}
 
 
 # ------------------------------------------------------------------ data
@@ -156,6 +195,8 @@ def vitals(senior_id: str, days: int = Query(7, ge=1, le=14), caregiver_id: str 
     bts, sysv = s.get("sys", (np.empty(0), np.empty(0)))
     _, diav = s.get("dia", (np.empty(0), np.empty(0)))
     n = min(sysv.size, diav.size)
+    bts, sysv, diav = _bp_for_chart(bts[:n], sysv[:n], diav[:n])
+    n = sysv.size
     sts, stv = s.get("steps", (np.empty(0), np.empty(0)))
     off = utc_offset_s(t1)
     today = (t1 + off) // 86400 * 86400 - off
@@ -171,6 +212,26 @@ def vitals(senior_id: str, days: int = Query(7, ge=1, le=14), caregiver_id: str 
                 "sys": last("sys"), "dia": last("dia"), "bp_at": last_ts("sys"),
                 "steps_today": float(stv[sts >= today].sum()) if sts.size else None},
     }
+
+
+BP_CHART_BUCKET_S = 1800
+
+
+def _bp_for_chart(ts, sysv, diav):
+    """At most one BP dot per 30 minutes, the highest systolic of the bucket, so the live demo
+    stream (a reading every 5 s) does not bury the chart and a spike stays visible. A real cuff
+    measures at most every 30 minutes, so its readings pass unchanged."""
+    if ts.size < 2:
+        return ts, sysv, diav
+    b = (ts // BP_CHART_BUCKET_S).astype(np.int64)
+    keep = []
+    start = 0
+    for i in range(1, ts.size + 1):
+        if i == ts.size or b[i] != b[start]:
+            keep.append(start + int(np.argmax(sysv[start:i])))
+            start = i
+    k = np.array(keep)
+    return ts[k], sysv[k], diav[k]
 
 
 @router.get("/caregiver/api/seniors/{senior_id}/alerts")
@@ -216,17 +277,29 @@ def dose_text(d: dict, name: str) -> tuple[str, int | None]:
     return text + ".", late
 
 
+def double_text(d: dict, name: str) -> str:
+    """"Вера Стојановска повторно потврди дека го зеде лекот Амлодипин во 08:40 (со глас). Веќе беше
+    потврден во 08:02. Можна двојна доза." The senior was told not to take more today."""
+    med = f"лекот {d['medication']}" if d.get("medication") else "лекот"
+    how = {"phone": " (копче на телефонот)", "voice": " (со глас)"}.get(d.get("source"), "")
+    first = f" Веќе беше потврден во {local_hhmm(d['first_ts'])}." if d.get("first_ts") else ""
+    return (f"{name} повторно потврди дека го зеде {med} во {local_hhmm(d['ts'])}{how}.{first} "
+            "Можна двојна доза. Ѝ кажав да не зема повеќе денес.")
+
+
 @router.get("/caregiver/api/seniors/{senior_id}/doses")
 def doses(senior_id: str, after_id: int = 0, caregiver_id: str = Depends(require_caregiver)):
-    """Medicines the senior confirmed (button on the phone or by voice), newest first."""
+    """Medicines the senior confirmed (button on the phone or by voice), newest first. `double`: a
+    second report of a dose already taken (possible double dose), shown as a red card."""
     s = _senior(caregiver_id, senior_id)
     repo = get_repo()
     repo.log_caregiver_view(caregiver_id, senior_id, "doses")
     out = []
     for d in repo.doses_taken(senior_id, after_id):
-        text, late = dose_text(d, s["display_name"])
+        double = bool(d.get("double"))
+        text, late = (double_text(d, s["display_name"]), None) if double else dose_text(d, s["display_name"])
         out.append({"id": d["id"], "ts": int(d["ts"] * 1000), "medication": d.get("medication"), "dose": d.get("dose"),
-                    "scheduled": d.get("scheduled"), "source": d["source"], "text": text,
+                    "scheduled": d.get("scheduled"), "source": d["source"], "text": text, "double": double,
                     "late_minutes": late if late is not None and late > LATE_MINUTES else None})
     return out
 

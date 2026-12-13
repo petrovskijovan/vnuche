@@ -13,6 +13,8 @@ import mk.vnuche.container
 import mk.vnuche.data.ApiException
 import mk.vnuche.reminders.DoseSync
 import mk.vnuche.reminders.ReminderScheduler
+import mk.vnuche.vitals.VitalsAlertNotification
+import mk.vnuche.vitals.VitalsAlerts
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -21,6 +23,8 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * Every [INTERVAL_MINUTES] it loads /device/config, re-arms the dose reminders with the fresh list,
  * pulls the doses taken on the senior's other phones ([DoseSync]) and, when a medicine appears that the phone has not seen before, posts "Нова терапија од лекарот".
+ * Results, notes and PDFs the doctor published since the last run post "Ново од лекарот" ([DoctorUpdateNotifications]).
+ * Vitals alerts raised while the app is in the background post [VitalsAlertNotification].
  *
  * PeriodicWorkRequest cannot run more often than every 15 minutes, so each run enqueues the next
  * one-time run (APPEND_OR_REPLACE on one unique name). Every run returns success, because a failed
@@ -49,11 +53,15 @@ class TherapyCheckWorker(context: Context, params: WorkerParameters) : Coroutine
     }
 
     private suspend fun check(context: Context) {
-        val meds = context.container.api.deviceConfig().medications
+        val cfg = context.container.api.deviceConfig()
+        val meds = cfg.medications
         ReminderScheduler.reschedule(context, meds)
         DoseSync.pull(context) // doses taken on the senior's other phone or by voice stop reminding here
         val added = TherapyStore.takeNew(context, meds)
         if (added.isNotEmpty()) TherapyNotifications.show(context, added)
+        DoctorUpdateNotifications.notifyNew(context, cfg.doctorUpdates)
+        // Vitals alerts: the open app speaks them itself (every 5 s); in the background they notify.
+        if (!VitalsAlerts.foreground) VitalsAlerts.poll(context).forEach { VitalsAlertNotification.show(context, it) }
     }
 
     companion object {

@@ -41,3 +41,9 @@ services:
         value: whisper
       - key: TTS_MODEL
         value: omnivoice
+      # Live vitals for the presentation (live-vitals-demo-plan.md): the backend streams баба Вера's
+      # simulated watch and cuff every 5 s, and /caregiver shows "Во живо" + the hidden key (Shift+D).
+      - key: VITALS_DEMO_STREAM
+        value: "1"
+      - key: VITALS_DEMO_RESET
+        value: "1"
