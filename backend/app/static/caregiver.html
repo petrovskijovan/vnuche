@@ -228,6 +228,7 @@
   /* "Во живо" (live demo): two plots that grow every few seconds and scroll left */
   .seg button.live-on { display: inline-flex; align-items: center; gap: 6px; }
   .seg button .dotlive { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: blink 1.4s infinite; }
+  #liveCard { background: #F7FAFE; box-shadow: 0 2px 14px rgba(37,125,224,.10); }
   .lplot { position: relative; margin-top: 6px; }
   .lplot svg { display: block; width: 100%; overflow: hidden; }
   .lplot svg text { font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
@@ -886,10 +887,8 @@ function drawChart(c) {
   if (c.id === "hr") s += `<path d="${line(rows.map(r => [r[0], r[1]]))}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   if (c.id === "spo2") s += `<path d="${line(rows)}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   if (c.id === "bp") {
-    s += `<path d="${line(rows.map(r => [r[0], r[1]]))}" fill="none" stroke="var(--series-1)" stroke-width="1.5" opacity=".4"/>` +
-         `<path d="${line(rows.map(r => [r[0], r[2]]))}" fill="none" stroke="var(--series-2)" stroke-width="1.5" opacity=".4"/>`;
-    for (const r of rows) s += `<circle cx="${x(r[0]).toFixed(1)}" cy="${y(r[1]).toFixed(1)}" r="4.5" fill="var(--series-1)" stroke="#fff" stroke-width="2"/>` +
-                               `<circle cx="${x(r[0]).toFixed(1)}" cy="${y(r[2]).toFixed(1)}" r="4.5" fill="var(--series-2)" stroke="#fff" stroke-width="2"/>`;
+    s += `<path d="${line(rows.map(r => [r[0], r[1]]))}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+         `<path d="${line(rows.map(r => [r[0], r[2]]))}" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
   s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Hh - m.b}" y2="${Hh - m.b}" stroke="var(--axis)"/>`;
   // alert markers: status colour + shape (triangle serious, circle warning); the list and tooltip carry the label
@@ -1038,12 +1037,12 @@ function buildLive(id) {
   s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Hh - m.b}" y2="${Hh - m.b}" stroke="var(--axis)"/>`;
   s += `<g clip-path="url(#clip-${id})"><g class="mover"><g class="xt"></g><g class="marks"></g><path class="l1" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>` +
        (id === "lbp" ? `<path class="l2" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/>` : "") +
-       `<g class="dots"></g><g class="headg"></g></g></g>`;
+       `<g class="headg"></g></g></g>`;
   box.innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" height="${Hh}" role="img"></svg>`;
   const svg = box.firstChild; svg.innerHTML = s;
-  const p = { svg, W, Hh, m, pw, x, y, tRef, mover: svg.querySelector(".mover"), dots: svg.querySelector(".dots"),
+  const p = { svg, W, Hh, m, pw, x, y, tRef, mover: svg.querySelector(".mover"),
               xt: svg.querySelector(".xt"), marks: svg.querySelector(".marks"), headg: svg.querySelector(".headg"),
-              ticks: new Set(), markIds: new Set(), lastDot: -Infinity };
+              ticks: new Set(), markIds: new Set() };
   livePlots[id] = p;
   return p;
 }
@@ -1062,15 +1061,6 @@ function drawLive(id, added) {
   const path = k => rows.map((r, i) => (i && r[0] - rows[i - 1][0] <= 60e3 ? "L" : "M") + p.x(r[0]).toFixed(1) + "," + p.y(r[k]).toFixed(1)).join("");
   p.svg.querySelector(".l1").setAttribute("d", path(1));
   if (id === "lbp") p.svg.querySelector(".l2").setAttribute("d", path(2));
-  // new BP dots pop in; points that left the window are dropped
-  if (id === "lbp") {
-    for (const r of rows) if (r[0] > p.lastDot) {
-      p.dots.appendChild(svgEl("circle", { cx: p.x(r[0]).toFixed(1), cy: p.y(r[1]).toFixed(1), r: 3.6, fill: "var(--series-1)", stroke: "#fff", "stroke-width": 1.2, "data-t": r[0] }, "pop"));
-      p.dots.appendChild(svgEl("circle", { cx: p.x(r[0]).toFixed(1), cy: p.y(r[2]).toFixed(1), r: 3.6, fill: "var(--series-2)", stroke: "#fff", "stroke-width": 1.2, "data-t": r[0] }, "pop"));
-    }
-    [...p.dots.children].forEach(c => { if (+c.dataset.t < cut - 5e3) c.remove(); });
-  }
-  if (rows.length) p.lastDot = rows[rows.length - 1][0];
   // the newest point pulses
   p.headg.innerHTML = "";
   const last = rows[rows.length - 1];
