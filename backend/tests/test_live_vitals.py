@@ -45,17 +45,17 @@ def test_live_sim_is_deterministic_with_its_cadence():
     count = {k: sum(1 for _, kind, _ in ra if kind == k) for k in ("hr", "sys", "dia", "spo2", "steps", "sleep")}
     assert count == {"hr": 60, "sys": 60, "dia": 60, "spo2": 10, "steps": 1, "sleep": 1}
     sys_v = [v for _, k, v in ra if k == "sys"]
-    assert 110 < np.mean(sys_v) < 160 and max(sys_v) < 180
+    assert 140 < np.mean(sys_v) < 175 and max(sys_v) < 180
 
 
 def test_scenario_ramps_to_peak_holds_and_recovers():
     s = stream.LiveSim(seed=1)
     s.scenario_start = T
     level = [s.scenario_level(T + k * stream.TICK_S) for k in range(60)]
-    assert level[0] < level[1] < level[4] < 1 and level[5] == 1.0  # the peak on the 6th tick (25 s)
-    assert all(x == 1.0 for x in level[6:30])
-    assert s.scenario_level(T + 210) < 1 and s.scenario_level(T + 270) == 0.0
-    assert s.running(T + 260) and not s.running(T + 270)
+    assert 0 < level[0] < 1 and level[1] == 1.0  # the peak on the 2nd tick (5 s)
+    assert all(x == 1.0 for x in level[1:26])
+    assert s.scenario_level(T + 190) < 1 and s.scenario_level(T + 250) == 0.0
+    assert s.running(T + 245) and not s.running(T + 250)
 
 
 # ------------------------------------------------------------------ the stream end to end

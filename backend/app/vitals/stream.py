@@ -2,7 +2,8 @@
 
 A background thread in the backend plays баба Вера's smartwatch and BP cuff in real time: pulse and
 blood pressure every 5 s, SpO2 every 30 s, steps and the sleep flag every 5 min, all simulated
-(sim.BABA_VERA, the same profile as the training data). Each tick goes through the same detector as
+(DEMO_PROFILE: sim.BABA_VERA with her blood pressure raised close to the 180/110 limit, so the
+demo spike crosses it within seconds). Each tick goes through the same detector as
 POST /device/vitals, so a rule or the model raises the alert, the caregiver page shows it and the phone
 speaks it.
 
@@ -10,12 +11,13 @@ speaks it.
   and fills any gap since the last reading, so the 7-day charts and the BP trend have data.
 - Every 10 minutes it thins its own readings older than 2 h (repo.STREAM_KEEP_S) and reloads its
   in-memory copy from the database.
-- `start_scenario()` (the hidden key on /caregiver) ramps BP to ~186/112 over 30 s, holds 2 min and
+- `start_scenario()` (the hidden key on /caregiver) ramps BP to ~186/112 over 10 s, holds 2 min and
   recovers over 2 min; the hypertension cooldown is cleared first so rehearsals can repeat it.
 The model sees the stream thinned to its training cadence and runs only on 5-minute steps
 (detector.thin, use_model), so the dense stream cannot raise false model alerts.
 """
 
+import dataclasses
 import logging
 import math
 import threading
@@ -37,15 +39,24 @@ MAINTAIN_EVERY_S = 600.0
 HISTORY_DAYS = 30
 SOURCE = "stream"
 
+# Her demo profile: resting BP about 158/92 (163/95 in the morning), close to the 180/110 rule.
+# Normal readings are capped below the rule so only the scenario raises a hypertension alert.
+DEMO_PROFILE = dataclasses.replace(sim.BABA_VERA, sys0=158, dia0=92)
+NORMAL_MAX = {"sys": 174.0, "dia": 104.0}
+# The model was trained on resting BP 124-146 and calls this raised baseline a spike now and then
+# (about once in 12 h at 150/88). In the stream, BP alerts come from the rules only.
+MODEL_MUTED = {"hypertension", "bp_drift"}
+
 # Scenario "hypertension": ramp, hold, recover (seconds) and the peak values.
-RAMP_S, HOLD_S, RECOVER_S = 30.0, 120.0, 120.0
+# The ramp reaches the peak on its 2nd tick, so BP is above 180 at most 10 s after the key press.
+RAMP_S, HOLD_S, RECOVER_S = 10.0, 120.0, 120.0
 PEAK = {"sys": 186.0, "dia": 112.0, "hr_up": 12.0}
 
 
 class LiveSim:
     """Readings at tick time t for one person. Deterministic: same seed and ticks, same readings."""
 
-    def __init__(self, profile: sim.Profile = sim.BABA_VERA, seed: int = 7):
+    def __init__(self, profile: sim.Profile = DEMO_PROFILE, seed: int = 7):
         self.p = profile
         self.rng = np.random.default_rng(seed)
         self.hr_ar = self.sys_ar = self.dia_ar = 0.0
@@ -53,7 +64,7 @@ class LiveSim:
         self.scenario_start: float | None = None
 
     def scenario_level(self, t: float) -> float:
-        """0 = normal, 1 = at the peak. The ramp reaches the peak on its 6th tick (25 s)."""
+        """0 = normal, 1 = at the peak. The ramp reaches the peak on its 2nd tick (5 s)."""
         if self.scenario_start is None or t < self.scenario_start:
             return 0.0
         s = t - self.scenario_start
@@ -90,8 +101,8 @@ class LiveSim:
         self.dia_ar = 0.995 * self.dia_ar + rng.normal(0, 3.5 * math.sqrt(1 - 0.995 ** 2))
         hr = (p.hr_rest - p.hr_sleep_drop * asleep + min(self.steps, 150) / 6 + self.hr_ar
               + 2 * math.sin(2 * math.pi * (hour - 16) / 24) + rng.normal(0, 1.0) + PEAK["hr_up"] * level)
-        sys_n = p.sys0 + 5 * (hour < 11) + self.sys_ar + rng.normal(0, 2)
-        dia_n = p.dia0 + 3 * (hour < 11) + self.dia_ar + rng.normal(0, 1.5)
+        sys_n = min(p.sys0 + 5 * (hour < 11) + self.sys_ar + rng.normal(0, 2), NORMAL_MAX["sys"])
+        dia_n = min(p.dia0 + 3 * (hour < 11) + self.dia_ar + rng.normal(0, 1.5), NORMAL_MAX["dia"])
         sys_v = sys_n + (PEAK["sys"] - sys_n) * level + (rng.normal(0, 1.5) if level else 0)
         dia_v = dia_n + (PEAK["dia"] - dia_n) * level + (rng.normal(0, 1.0) if level else 0)
         out += [(t, "hr", float(round(min(max(hr, 30), 200)))),
@@ -122,9 +133,11 @@ def backfill(repo, senior_id: str, now: float, days: int = HISTORY_DAYS, seed: i
         return 0
     lo = min(a for a, _ in ranges)
     t0 = sim.local_midnight(lo)
-    series = sim.simulate(sim.BABA_VERA, t0, (now - t0) / D + 1 / 288, np.random.default_rng(seed))
+    series = sim.simulate(DEMO_PROFILE, t0, (now - t0) / D + 1 / 288, np.random.default_rng(seed))
     rows = []
     for kind, (ts, v) in series.items():
+        if kind in NORMAL_MAX:
+            v = np.minimum(v, NORMAL_MAX[kind])
         for a, b in ranges:
             m = (ts >= a) & (ts < b)
             rows += [(float(x), kind, float(y)) for x, y in zip(ts[m], v[m])]
@@ -210,8 +223,9 @@ class VitalsStream:
         use_model = self.last_tick is None or t // WATCH_EVERY_S > self.last_tick // WATCH_EVERY_S
         self.last_tick = t
         view = detector.thin(_window(self.series, t))
-        alerts = detector.store_findings(self.repo, self.senior_id, self.device_id,
-                                         detector.detect(view, [t], use_model=use_model))
+        found = [f for f in detector.detect(view, [t], use_model=use_model)
+                 if not (f.source == "model" and f.cls in MODEL_MUTED)]
+        alerts = detector.store_findings(self.repo, self.senior_id, self.device_id, found)
         for a in alerts:
             log.info("vitals demo: alert %s %s", a["class"], a["values"])
         return alerts

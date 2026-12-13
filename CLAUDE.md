@@ -106,8 +106,12 @@ Read these before larger work:
   `stream`), backfills 30 days and any gap on start, thins its readings older than 2 h every 10 min, and
   runs the detector on each tick (model on a thinned view, once per 5 min). `/caregiver` opens on
   "Во живо" (last 15 min, `GET .../vitals/live?after=`, 2 s poll); `Shift+D` or the faint footer
-  "Демо" calls `POST /caregiver/api/demo/scenario` (404 without the flag): BP ramps to ~186/112 in 30 s,
-  holds 2 min, recovers in 2 min; the hypertension cooldown is cleared so rehearsals repeat. The phone
+  "Демо" calls `POST /caregiver/api/demo/scenario` (404 without the flag): BP ramps to ~186/112 in 10 s,
+  holds 2 min, recovers in 2 min; the hypertension cooldown is cleared so rehearsals repeat. The stream's
+  profile (`stream.DEMO_PROFILE`) keeps her resting BP near the limit (~158/92, normal readings capped at
+  174/104), and model-only hypertension/bp_drift findings are dropped in the stream (the model calls that
+  baseline a spike now and then). Debug and demo APKs text a hardcoded number (`DEMO_ALERT_SMS`,
+  078 296 085) on each new hypertension alert; release builds send nothing. The phone
   polls `GET /device/alerts` every 5 s on screen (`vitals/VitalsAlerts.kt`), opens the chat, speaks
   "Вера, притисокот ви е 186 на 112. Седнете и одморете. Ја известив Марија. Сакате да ѝ се јавам?"
   (fixed sentences prefetched from `alert_phrases` in `/device/config`) and "да" calls the first

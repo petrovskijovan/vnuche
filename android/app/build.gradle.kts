@@ -29,6 +29,8 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"https://api.vnuche.example\"") // TODO(C1): real backend URL
         buildConfigField("String", "DEV_DEVICE_TOKEN", "\"\"")
         buildConfigField("String", "EMERGENCY_NUMBER", "\"194\"")
+        // Demo only: who gets an SMS when her blood pressure spikes. Empty = no SMS.
+        buildConfigField("String", "DEMO_ALERT_SMS", "\"\"")
     }
 
     buildTypes {
@@ -38,6 +40,7 @@ android {
             buildConfigField("String", "DEV_DEVICE_TOKEN", "\"dev-token-baba-vera\"")
             // Debug builds NEVER dial the real emergency number.
             buildConfigField("String", "EMERGENCY_NUMBER", "\"\"")
+            buildConfigField("String", "DEMO_ALERT_SMS", "\"078296085\"")
         }
         release {
             isMinifyEnabled = false
@@ -51,6 +54,7 @@ android {
             buildConfigField("String", "DEV_DEVICE_TOKEN", "\"dev-token-baba-vera\"")
             // The demo build NEVER dials the real emergency number.
             buildConfigField("String", "EMERGENCY_NUMBER", "\"\"")
+            buildConfigField("String", "DEMO_ALERT_SMS", "\"078296085\"")
         }
     }
 

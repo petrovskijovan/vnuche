@@ -135,6 +135,8 @@ data class VitalsAlert(
     val ts: Long = 0,
     val say: List<String> = emptyList(),
     val text: String = "",
+    /** The measured values, e.g. {"sys": 186, "dia": 112} for hypertension. */
+    val values: Map<String, Double?> = emptyMap(),
 )
 
 /** Answer of `GET /device/alerts`: [latestId] is the newest alert id of any age (to seed a new phone). */

@@ -2,8 +2,13 @@ package mk.vnuche.vitals
 
 import android.content.Context
 import android.util.Log
+import mk.vnuche.BuildConfig
 import mk.vnuche.container
 import mk.vnuche.data.VitalsAlert
+import mk.vnuche.home.PhoneActions
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Vitals alerts for the phone to speak (live-vitals-demo-plan.md). No FCM: the app polls
@@ -28,7 +33,27 @@ object VitalsAlerts {
         val c = context.container
         if (!c.prefs.isPaired) return emptyList()
         val resp = c.api.vitalsAlerts(lastId(context).coerceAtLeast(0))
-        return take(context, resp.latestId, resp.alerts)
+        return take(context, resp.latestId, resp.alerts).also { fresh ->
+            fresh.filter { it.kind == "hypertension" }.forEach { smsDemoContact(context, it) }
+        }
+    }
+
+    /**
+     * Demo only (hardcoded): texts [BuildConfig.DEMO_ALERT_SMS] that her blood pressure spiked. Runs
+     * once per alert, from whichever poll sees it first (app on screen or the background worker).
+     * Release builds have no number and send nothing.
+     */
+    private fun smsDemoContact(context: Context, alert: VitalsAlert) {
+        val to = BuildConfig.DEMO_ALERT_SMS
+        if (to.isEmpty()) return
+        val sys = alert.values["sys"]?.toInt()
+        val dia = alert.values["dia"]?.toInt()
+        val bp = if (sys != null && dia != null) " на $sys/$dia mmHg" else ""
+        val at = DateTimeFormatter.ofPattern("HH:mm")
+            .format(Instant.ofEpochMilli(alert.ts).atZone(ZoneId.systemDefault()))
+        val text = "Внуче: притисокот на баба Вера нагло се качи$bp во $at. " +
+            "Ѝ реков да седне и да одмори. Ве молам јавете ѝ се."
+        if (!PhoneActions.sendSms(context, to, text)) Log.w(TAG, "demo alert SMS not sent (no SEND_SMS?)")
     }
 
     /** [poll] that never throws. */
